@@ -2,7 +2,7 @@
 // its config, state, and the marketplaces' catalogs (as listing.rs builds them); every change runs
 // `/claude-plugins <subcommand>` in a temporary pi, since only the extension stages plugin files.
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { claudeArgs, type ClaudePlugin, type claudeRunRpc, type claudeStateRpc, type Marketplace, type PluginResources } from "../shared/claude";
 import { readJson } from "./fsutil";
 import { claudeRoots } from "./resources";

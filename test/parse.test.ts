@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extensionName, parseExtensionList, parseInfo, parseModels, parsePackageList, parseSearch } from "../server/parse";
 import { stripAnsi } from "../server/pi";
-import { parseExtensionCommand, parseWorkflowCommand, tokenize } from "../shared/slash";
 import { statsRowName } from "../shared/stats";
 
 test("pi extensions list", () => {
@@ -74,27 +73,6 @@ test("pi --list-models", () => {
 
 test("ANSI escapes are stripped", () => {
   assert.equal(stripAnsi("\x1b[1mUser packages:\x1b[0m \x1b]8;;http://x\x07link\x1b]8;;\x07"), "User packages: link");
-});
-
-test("slash commands tokenize quotes and parse subcommands", () => {
-  assert.deepEqual(tokenize(`run ship change="fix the \\"login\\" bug" base='origin/main'`), ["run", "ship", 'change=fix the "login" bug', "base=origin/main"]);
-  assert.deepEqual(parseWorkflowCommand(`run ship change="a b" --fg`), { kind: "run", name: "ship", inputs: { change: "a b" }, background: false });
-  assert.deepEqual(parseWorkflowCommand(""), { kind: "open" });
-  assert.deepEqual(parseWorkflowCommand("list"), { kind: "open" });
-  assert.deepEqual(parseWorkflowCommand("New"), { kind: "new" });
-  assert.deepEqual(parseWorkflowCommand("approve"), { kind: "approve", id: null, decision: "run" });
-  assert.deepEqual(parseWorkflowCommand("approve wf-abc skip"), { kind: "approve", id: "wf-abc", decision: "skip" });
-  assert.deepEqual(parseWorkflowCommand("stop wf-1"), { kind: "control", action: "stop", id: "wf-1" });
-  assert.throws(() => parseWorkflowCommand("run ship oops"), /key=value/);
-  assert.throws(() => parseWorkflowCommand("explode"), /Unknown subcommand/);
-  assert.deepEqual(parseExtensionCommand("install marketplace:todo -l"), { kind: "action", action: "install", target: "marketplace:todo", project: true });
-  assert.deepEqual(parseExtensionCommand(""), { kind: "open" });
-  assert.throws(() => parseExtensionCommand("enable"), /Usage/);
-});
-
-test("/workflow run takes --worktree with an optional branch", () => {
-  assert.deepEqual(parseWorkflowCommand(`run ship change="x" --worktree`), { kind: "run", name: "ship", inputs: { change: "x" }, background: undefined, worktree: { branch: null } });
-  assert.deepEqual(parseWorkflowCommand(`run ship --worktree=feat/limits`), { kind: "run", name: "ship", inputs: {}, background: undefined, worktree: { branch: "feat/limits" } });
 });
 
 test("pi stats rows are named by their name field", () => {

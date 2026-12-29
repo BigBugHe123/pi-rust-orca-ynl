@@ -1,26 +1,20 @@
-// The Pi Rust pill in each agent's composer: a live label and icon for the agent's background
-// tasks, workflow runs, goal, and timers, and a popover with their full status.
+// Activity shown for the selected Pi session.
+import type { RpcOutput } from "../shared/rpc";
 import { usePiTranslation } from "./messages";
-import type { PluginButtonContentProps, PluginButtonIconProps, PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { Icon } from "../orca/ui";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { isActive, statusLabel, type RunSummary } from "../shared/runs";
 import {
   agentStatusRpc,
   isBad,
-  pillLabel,
-  pillVisible,
-  statusSummaryRpc,
   taskLogRpc,
   taskStopRpc,
-  type AgentStatusSummary,
   type BgTask,
   type Goal,
   type Timer,
 } from "../shared/status";
 import { formatDuration } from "../shared/workflow";
-import { piRustIcon } from "./brand";
 import { openManager, openRun } from "./host";
 import { poll, useRpcMutation, useRpcQuery } from "./queries";
 import { ApprovalButtons, useNow } from "./runs";
@@ -37,143 +31,12 @@ import {
   StatusDot,
   Stack,
   Txt,
-  UiProvider,
   runTone,
   tint,
-  toneColor,
   useUi,
   type Tone,
 } from "./ui";
 import { WorkspaceChip } from "./workspaces";
-
-// Summaries --------------------------------------------------------------------------------
-
-const summaries = new Map<string, AgentStatusSummary>();
-const listeners = new Set<() => void>();
-
-function publish(next: AgentStatusSummary[]) {
-  summaries.clear();
-  for (const summary of next) summaries.set(summary.agentId, summary);
-  for (const listener of listeners) listener();
-}
-
-function useSummary(agentId: string): AgentStatusSummary | undefined {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => summaries.get(agentId),
-  );
-}
-
-function summaryTone(summary: AgentStatusSummary | undefined): Tone {
-  if (!summary) return "muted";
-  if (summary.runs.approvals > 0) return "warning";
-  if (summary.tasks.failed > 0) return "danger";
-  if (summary.tasks.running > 0 || summary.runs.active > 0 || summary.goal?.status === "active") return "accent";
-  return "muted";
-}
-
-export function PillIcon(props: PluginButtonIconProps) {
-  const agentId = props.context === "agent" ? props.agentId : "";
-  const summary = useSummary(agentId);
-  const tone = summaryTone(summary);
-  const busy = tone === "accent";
-  const name = tone === "warning" ? "Hand" : tone === "danger" ? "CircleAlert" : busy ? "Activity" : null;
-  const dot = tone === "accent" ? props.theme.colors.statusSuccess : toneColor(props.theme, tone);
-  return (
-    <View style={{ width: props.size, height: props.size, alignItems: "center", justifyContent: "center" }}>
-      {name ? <Icon name={name} size={props.size} color={tone === "accent" ? props.color : toneColor(props.theme, tone)} /> : <Icon icon={{ svg: piRustIcon }} size={props.size} color={props.color} />}
-      {busy || tone === "warning" ? (
-        <View style={{ position: "absolute", right: -2, top: -2, width: 7, height: 7, borderRadius: 4, backgroundColor: dot, borderWidth: 1, borderColor: props.theme.colors.surface0 }} />
-      ) : null}
-    </View>
-  );
-}
-
-/** Polls the status of every agent and keeps one composer pill per agent that has something to show. */
-export function startStatusPills(client: PluginClientContext): () => void {
-  const pills = new Map<string, { registration: PluginButtonRegistration; label: string; workspaceId: string }>();
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let delay = 3000;
-
-  const sync = (agents: AgentStatusSummary[]) => {
-    publish(agents);
-    const seen = new Set<string>();
-    for (const summary of agents) {
-      if (!pillVisible(summary)) continue;
-      seen.add(summary.agentId);
-      const label = pillLabel(summary);
-      const title = `Pi Rust: ${label === "Pi Rust" ? "nothing running" : label}`;
-      const existing = pills.get(summary.agentId);
-      if (existing?.workspaceId === summary.workspaceId) {
-        // Only presentation changes: updating the behavior would close an open popover.
-        if (existing.label !== label) {
-          existing.registration.update({ label, title });
-          existing.label = label;
-        }
-        continue;
-      }
-      // A pill belongs to one workspace: an agent that moved gets a new pill in its new workspace.
-      if (existing) {
-        existing.registration.remove();
-        pills.delete(summary.agentId);
-      }
-      try {
-        const registration = client.addComposerPill({
-          id: "pi-rust-status",
-          workspaceId: summary.workspaceId,
-          agentId: summary.agentId,
-          button: { title, icon: PillIcon, label, behavior: { kind: "popover", Content: StatusPopover } },
-        });
-        pills.set(summary.agentId, { registration, label, workspaceId: summary.workspaceId });
-      } catch (error) {
-        console.error("Pi Rust status pill", error);
-      }
-    }
-    for (const [agentId, pill] of pills) {
-      if (!seen.has(agentId)) {
-        pill.registration.remove();
-        pills.delete(agentId);
-      }
-    }
-  };
-
-  const tick = async () => {
-    if (stopped) return;
-    try {
-      const { agents } = await client.rpc(statusSummaryRpc, {});
-      if (stopped) return;
-      sync(agents);
-      delay = 3000;
-    } catch {
-      delay = Math.min(delay * 2, 30_000);
-    }
-    if (!stopped) timer = setTimeout(() => void tick(), delay);
-  };
-  void tick();
-
-  return () => {
-    stopped = true;
-    if (timer) clearTimeout(timer);
-    for (const pill of pills.values()) pill.registration.remove();
-    pills.clear();
-    publish([]);
-  };
-}
-
-// Popover ----------------------------------------------------------------------------------
-
-export function StatusPopover(props: PluginButtonContentProps) {
-  if (props.context !== "agent") return null;
-  return (
-    <UiProvider theme={props.theme} compact={props.layout.compact}>
-      <AgentStatus agentId={props.agentId} close={props.close} />
-    </UiProvider>
-  );
-}
 
 function since(ms: number | null, now: number): string {
   return ms ? formatDuration((now - ms) / 1000) : "";
@@ -201,12 +64,15 @@ function List({ children }: { children: ReactNode }) {
   return <View style={{ borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, overflow: "hidden", backgroundColor: theme.colors.surface1 }}>{children}</View>;
 }
 
-function AgentStatus({ agentId, close }: { agentId: string; close: () => void }) {
+export function SessionActivity({ data, loading, error, close }: {
+  data?: RpcOutput<typeof agentStatusRpc>;
+  loading?: boolean;
+  error?: unknown;
+  close: () => void;
+}) {
   const { t } = usePiTranslation();
   const { compact } = useUi();
-  const status = useRpcQuery(agentStatusRpc, { agentId }, { refetchInterval: 1500 });
   const now = useNow(true);
-  const data = status.data;
   const approvals = (data?.runs ?? []).filter((run) => isActive(run.status) && !run.stale && run.approval);
   const empty = data && data.tasks.length === 0 && data.runs.length === 0 && data.goals.length === 0 && data.timers.length === 0;
   return (
@@ -233,8 +99,8 @@ function AgentStatus({ agentId, close }: { agentId: string; close: () => void })
         />
       </Row>
       {data?.agent.cwd ? <WorkspaceChip dir={data.agent.cwd} open={false} /> : null}
-      {status.isLoading ? <Spinner /> : null}
-      {status.error ? <ErrorBox error={status.error} /> : null}
+      {loading ? <Spinner /> : null}
+      {error ? <ErrorBox error={error} /> : null}
       {approvals.map((run) => (
         <View key={run.id} style={{ gap: 8 }}>
           <Approval run={run} />
@@ -341,7 +207,7 @@ function TaskDetail({ task, sessionId }: { task: BgTask; sessionId: string }) {
   const running = task.status === "running";
   const log = useRpcQuery(taskLogRpc, { sessionId, taskId: task.id, maxBytes: 6000 }, { refetchInterval: poll(running, 2000) });
   const [confirm, setConfirm] = useState(false);
-  const stop = useRpcMutation(taskStopRpc, { invalidates: ["status.agent", "status.summary"], success: (out) => out.message });
+  const stop = useRpcMutation(taskStopRpc, { invalidates: ["status.agent", "status.summary", "chat.status"], success: (out) => out.message });
   return (
     <Stack gap={8} style={{ paddingHorizontal: 10, paddingBottom: 10 }}>
       <CodeBlock text={`$ ${task.command}`} maxHeight={66} />

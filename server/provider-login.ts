@@ -1,4 +1,4 @@
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { randomUUID } from "node:crypto";
 import { URL } from "node:url";
 import {
@@ -10,8 +10,7 @@ import {
   type providerLoginStatusRpc,
 } from "../shared/provider-login";
 import { loginChatGpt } from "./chatgpt-login";
-import { refreshPiModels } from "./default-tools";
-import type { PaseoApi } from "./paseo";
+import { invalidateModelCache } from "./manage";
 import { agentDir } from "./pi";
 import { providerLoginCommand, providerLoginExtension } from "./provider-login-extension";
 import { requestPiExtension, withPiExtension } from "./rpc";
@@ -43,7 +42,6 @@ export async function listProviderLogins(
 
 export async function logoutProvider(
   { provider }: RpcInput<typeof providerLogoutRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof providerLogoutRpc>> {
   if (activeLogin || signingOut) {
     throw new Error("Finish the sign-in or sign-out already in progress first.");
@@ -53,13 +51,14 @@ export async function logoutProvider(
     await withPiExtension(providerLoginCommand, providerLoginExtension, (rpc) =>
       requestPiExtension(rpc, providerLoginCommand, { type: "logout", provider }),
     );
-    return { refreshError: await refreshPiModels(paseo) };
+    invalidateModelCache();
+    return {};
   } finally {
     signingOut = false;
   }
 }
 
-export function startProviderLogin({ provider }: RpcInput<typeof providerLoginStartRpc>, paseo: PaseoApi): Status {
+export function startProviderLogin({ provider }: RpcInput<typeof providerLoginStartRpc>): Status {
   if (activeLogin || signingOut) {
     throw new Error("Finish or cancel the sign-in already in progress first.");
   }
@@ -127,7 +126,7 @@ export function startProviderLogin({ provider }: RpcInput<typeof providerLoginSt
   };
   void run().then(
     () => {
-      void refreshPiModels(paseo);
+      invalidateModelCache();
       if (login.status.state === "running") login.status.state = "done";
     },
     (error: unknown) => {

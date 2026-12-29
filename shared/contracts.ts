@@ -1,35 +1,21 @@
-import { defineRpc, defineSettings } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 import { DECISIONS, OutputEntrySchema, RunDetailSchema, RunSummarySchema } from "./runs";
 import { THINKING_LEVELS, WorkflowJsonSchema } from "./workflow";
 
-// Matches the SDK's accepted wire type when the underlying schema is generic.
-export type PluginRpcWire<Value> = Value extends Uint8Array ? Uint8Array : Value;
-
 // Settings ------------------------------------------------------------------------------------
 
-export const AGENT_TOOL_MODES = ["all", "non-pi", "off"] as const;
-
-export const PI_PERMISSION_MODES = ["auto", "ask", "bypass"] as const;
-export type PiPermissionMode = (typeof PI_PERMISSION_MODES)[number];
-const PiPermissionModeSchema = z.enum(PI_PERMISSION_MODES);
-
-export const pluginSettings = defineSettings({
+export const pluginSettings = {
   id: "pi-rust",
   scope: "host",
   version: 1,
   schema: z.object({
     /** The `pi-rust-ext` binary that runs workflows; empty reads the installed workflows package. */
     runnerPath: z.string().default(""),
-    permissionMode: PiPermissionModeSchema.default("auto"),
-    /** Runs started from Paseo keep going when the plugin stops. */
+    /** Runs started from Orca keep going when the plugin stops. */
     defaultBackground: z.boolean().default(true),
-    /** Which Paseo agents get the `pi_workflows` and `pi_extensions` tools. */
-    agentTools: z.enum(AGENT_TOOL_MODES).default("all"),
-    /** Send the run report to the Paseo agent that started a run when the run ends. */
-    reportToAgent: z.boolean().default(true),
   }),
-});
+};
 
 export type PluginSettingsValues = z.output<typeof pluginSettings.schema>;
 
@@ -58,7 +44,7 @@ export const piExecutableReadRpc = defineRpc({
 export const piExecutableWriteRpc = defineRpc({
   name: "pi.executable.write",
   input: z.object({ command: z.string().trim().max(4096) }).strict(),
-  output: z.object({ command: z.string(), refreshError: z.string().optional() }),
+  output: z.object({ command: z.string() }),
 });
 
 export const overviewRpc = defineRpc({
@@ -195,7 +181,7 @@ export const importModelsRpc = defineRpc({
     provider: providerId,
     models: z.array(discoveredModel).min(1).max(20000),
   }),
-  output: z.object({ path: z.string(), added: z.number().int(), refreshError: z.string().optional() }),
+  output: z.object({ path: z.string(), added: z.number().int() }),
 });
 
 export const configuredModelsRpc = defineRpc({
@@ -240,7 +226,7 @@ export const catalogModelDetailsRpc = defineRpc({
 export const editCatalogModelRpc = defineRpc({
   name: "pi.models.catalog.edit",
   input: modelTarget.extend({ changes: catalogCapabilities.partial().strict().nullable() }),
-  output: z.object({ refreshError: z.string().optional() }),
+  output: z.object({}),
 });
 
 export const discoverConfiguredModelRpc = defineRpc({
@@ -261,13 +247,13 @@ export const customModelDetailsRpc = defineRpc({
 export const setModelProviderKeyRpc = defineRpc({
   name: "pi.models.provider.key",
   input: z.object({ provider: providerId, apiKey: modelApiKey.refine((value) => value.length > 0 && value.length <= 65536) }),
-  output: z.object({ refreshError: z.string().optional() }),
+  output: z.object({}),
 });
 
 export const removeModelProviderRpc = defineRpc({
   name: "pi.models.provider.remove",
   input: z.object({ provider: providerId }).strict(),
-  output: z.object({ refreshError: z.string().optional() }),
+  output: z.object({}),
 });
 
 export const editCustomModelRpc = defineRpc({
@@ -275,7 +261,7 @@ export const editCustomModelRpc = defineRpc({
   input: modelTarget.extend({
     changes: editableModel.partial().extend({ headers: modelHeaders.optional() }).strict(),
   }).strict(),
-  output: z.object({ refreshError: z.string().optional() }),
+  output: z.object({}),
 });
 
 export const addCustomModelRpc = defineRpc({
@@ -295,7 +281,7 @@ export const addCustomModelRpc = defineRpc({
     modelApi: z.enum(CUSTOM_MODEL_APIS).optional(),
     modelBaseUrl: modelBaseUrl.optional(),
   }).refine((value) => value.maxTokens <= value.contextWindow),
-  output: z.object({ path: z.string(), refreshError: z.string().optional() }),
+  output: z.object({ path: z.string() }),
 });
 
 export const settingsReadRpc = defineRpc({
@@ -337,7 +323,7 @@ export const defaultToolsWriteRpc = defineRpc({
     model: PiDefaultModelSchema.nullable().optional(),
     thinking: PiThinkingLevelSchema.nullable().optional(),
   }),
-  output: z.object({ path: z.string(), refreshError: z.string().optional() }),
+  output: z.object({ path: z.string() }),
 });
 
 const PiDuration = z.string().regex(/^\d+[smhdw]$/, "a number and a unit (s, m, h, d, w), such as 30d");
@@ -615,8 +601,6 @@ export const runStartRpc = defineRpc({
     /** Choices for `ask` models: `-1` for the workflow default, else the step index; null inherits. */
     models: z.record(z.string(), z.string().nullable()).optional(),
     background: z.boolean().optional(),
-    /** The Paseo agent whose timeline gets the run card. */
-    agentId: z.string().optional(),
     origin: z.enum(["user", "agent"]).optional(),
   }),
   output: z.object({ id: z.string() }),
@@ -640,13 +624,6 @@ export const runSteerRpc = defineRpc({
   input: z.object({ id: z.string().min(1), message: z.string().min(1) }),
   output: z.object({ message: z.string() }),
 });
-
-// Timeline ------------------------------------------------------------------------------------
-
-export const RUN_CARD_KIND = "workflow-run";
-export const RUN_CARD_VERSION = 1;
-export const RunCardSchema = z.object({ runId: z.string(), workflow: z.string() });
-export type RunCard = z.infer<typeof RunCardSchema>;
 
 // Extension commands and config files ------------------------------------------------------------
 

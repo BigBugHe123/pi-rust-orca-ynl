@@ -1,4 +1,8 @@
-npm ci  #npm ci 按 package-lock.json 锁定的版本安装依赖。如果已有 node_modules，会先清掉再重装
-npm run check #执行 pi-rust-paseo 在 package.json 里定义的检查，先做 TypeScript 类型检查，再跑测试
-npm pack --dry-run #预览打包内容
-npm pack    #打包
+在仓库根目录执行，需要 Node.js 22+ 和 Chrome。
+
+npm ci
+npm run check
+npm run test:orca
+(cd dist && zip -q pi-rust-orca.zip pi-rust/*)
+
+本地安装请选择 dist/pi-rust。分发文件为 dist/pi-rust-orca.zip。

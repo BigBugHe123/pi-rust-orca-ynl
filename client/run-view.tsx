@@ -1,7 +1,7 @@
 // One workflow run, live: a stepper of its steps, the selected step's agent transcript,
 // approvals, waits, messages to the working agent, and run control.
 import { usePiTranslation, type PiMessageKey } from "./messages";
-import { copyText, Icon, Markdown, StreamedText, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Markdown, StreamedText, useToast } from "../orca/ui";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { runFilesRpc, runGetRpc, runOutputRpc, runSteerRpc } from "../shared/contracts";
@@ -212,7 +212,7 @@ function RunHeader({ run, now, onBack }: { run: RunDetail; now: number; onBack?:
   const { compact, theme } = useUi();
   const cost = costLabel(run.cost);
   const model = run.parentModel ? `${shortModel(run.parentModel)}${run.parentThinking ? ` · ${run.parentThinking}` : ""}` : null;
-  const startedBy = run.paseoAgentId ? "a Paseo agent" : run.origin === "agent" ? "an agent" : "you";
+  const startedBy = run.origin === "agent" ? "an agent" : "you";
   const owner = run.ownedHere ? "Owned by this plugin" : run.owner ? `Owned by pi ${run.owner}` : null;
   const title = (
     <Stack gap={8} style={{ flex: 1, minWidth: 0 }}>

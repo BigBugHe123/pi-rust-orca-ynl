@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import type { CommandResult } from "../shared/contracts";
 import {
   parsePairs,

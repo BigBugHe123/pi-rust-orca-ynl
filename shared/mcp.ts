@@ -1,6 +1,6 @@
 // MCP servers of pi: `pi mcp list --json`, turning servers on and off in mcp.json, adding and
 // removing them, and OAuth sign-in sessions of `pi mcp login`.
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 import { CommandResultSchema, ScopeArg } from "./contracts";
 

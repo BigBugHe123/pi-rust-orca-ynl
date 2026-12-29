@@ -1,10 +1,9 @@
 // pi itself: version and path, updates, default model, health, limits, usage, and settings files.
 import { usePiTranslation } from "./messages";
-import type { RpcOutput } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import type { RpcOutput } from "../shared/rpc";
+import { Icon } from "../orca/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { chatToolDefaultsRpc } from "../shared/chat-policy";
 import {
   authCheckRpc,
   defaultToolsWriteRpc,
@@ -159,8 +158,8 @@ function Defaults({ defaults }: { defaults: Overview["defaults"] }) {
   const target: AuthTarget | null = defaults.model || defaults.provider ? { provider: defaults.provider, model: defaults.model } : null;
   const check = useRpcQuery(authCheckRpc, { targets: target ? [target] : [] }, { enabled: target !== null, staleTime: 60_000 });
   const save = useRpcMutation(defaultToolsWriteRpc, {
-    invalidates: ["pi.overview", "pi.auth.check", "pi.settings.tools.read", "pi.settings.read", chatToolDefaultsRpc.name],
-    success: ({ refreshError }) => refreshError ? t("piDefaultsSavedWithRefreshError", { error: refreshError }) : t("piSessionDefaultsSaved"),
+    invalidates: ["pi.overview", "pi.auth.check", "pi.settings.tools.read", "pi.settings.read"],
+    success: () => t("piSessionDefaultsSaved"),
     onSuccess: () => setEditing(false),
   });
   const dirty = provider !== (defaults.provider ?? "") || model !== (defaults.model ?? "") || thinking !== (defaults.thinking ?? "");
@@ -588,7 +587,7 @@ function Limits() {
 }
 
 interface StatsDay {
-  /** `YYYY-MM-DD`, a local day of the daemon machine. */
+  /** `YYYY-MM-DD`, a local day on this computer. */
   date: string;
   sessions?: number;
   cost?: number;
@@ -804,7 +803,7 @@ function SettingsFile({ cwd }: { cwd: string }) {
   useEffect(() => {
     if (read.data) setText(read.data.text);
   }, [read.data]);
-  const write = useRpcMutation(settingsWriteRpc, { invalidates: ["pi.settings.read", "pi.settings.tools.read", "pi.overview", "pi.models", chatToolDefaultsRpc.name], success: "Saved settings.json" });
+  const write = useRpcMutation(settingsWriteRpc, { invalidates: ["pi.settings.read", "pi.settings.tools.read", "pi.overview", "pi.models"], success: "Saved settings.json" });
   const validate = (value: string) => {
     try {
       const parsed = JSON.parse(value) as unknown;

@@ -1,4 +1,4 @@
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 import { ScopeArg } from "./contracts";
 

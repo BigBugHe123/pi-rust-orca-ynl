@@ -8,12 +8,11 @@ import { after, before, test } from "node:test";
 import { pluginSettings } from "../shared/contracts";
 import { parseWorkflowText, resolveAskModels, type Workflow } from "../shared/workflow";
 import { writeAtomic } from "../server/fsutil";
-import type { PaseoApi } from "../server/paseo";
+import type { PiHost } from "../server/pi";
 import { withPiProvider } from "../server/pi";
 import { applySettings } from "../server/settings";
 import {
   approveRun,
-  createRunWatcher,
   deleteRun,
   getRun,
   listRuns,
@@ -27,6 +26,7 @@ import {
   startWatcher,
   steerRun,
   stopRun,
+  workflowsExtension,
 } from "../server/runs";
 import { deleteWorkflow, listWorkflows, loadCatalog, saveWorkflow } from "../server/workflows";
 import { projectTrusted } from "../server/trust";
@@ -147,6 +147,26 @@ after(async () => {
   await releaseRuns();
 });
 
+test("auto-discovered pi-ext-workflows runs without the dispatcher subcommand", async () => {
+  const dir = path.join(agentDir, "extensions", "workflows");
+  mkdirSync(dir, { recursive: true });
+  const command = path.join(dir, "pi-ext-workflows");
+  writeFileSync(command, FAKE_RUNNER, { mode: 0o755 });
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({
+    name: "workflows", pi: { native: [{ command: "./pi-ext-workflows" }] },
+  }));
+  applySettings(pluginSettings.schema.parse({}));
+  try {
+    const result = await workflowsExtension();
+    assert.equal(result.installed, true);
+    assert.equal(result.runner?.command, command);
+    assert.deepEqual(result.runner?.args, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    applySettings({ ...pluginSettings.schema.parse({}), runnerPath: fakeRunner });
+  }
+});
+
 test("workflows save, list, rename, hide, and delete", async () => {
   const saved = await saveWorkflow(JSON.parse(fixture), "global", project);
   assert.equal(saved.path, path.join(agentDir, "ext", "workflows", "definitions", "ship-change.json"));
@@ -192,18 +212,18 @@ test("the catalog comes from pi's RPC mode, quietly", async () => {
   assert.equal(catalog.parentModel, "anthropic/claude-x");
   assert.equal(catalog.parentThinking, "high");
   const probe = JSON.parse(readFileSync(path.join(root, "probe-args.json"), "utf8")) as { args: string[]; cwd: string; run: string };
-  assert.equal(probe.run, "paseo-catalog");
+  assert.equal(probe.run, "orca-catalog");
   assert.ok(probe.args.includes("--no-session"));
   assert.equal(JSON.parse(readFileSync(path.join(root, "dialog.json"), "utf8")).answeredDialog, true);
 });
 
 test("a run starts a detached runner with the state pi writes", async () => {
-  await assert.rejects(startRun({ workflow: workflow(), cwd: project, inputs: { change: "x" }, background: true, origin: "user", agentId: null }), /missing inputs: base_branch/);
+  await assert.rejects(startRun({ workflow: workflow(), cwd: project, inputs: { change: "x" }, background: true, origin: "user" }), /missing inputs: base_branch/);
   const unknownSkill = workflow();
   unknownSkill.steps[0].tasks[0].skill = "nope";
-  await assert.rejects(startRun({ workflow: unknownSkill, cwd: project, inputs: { change: "x", base_branch: "main" }, background: true, origin: "user", agentId: null }), /unknown skills: nope/);
+  await assert.rejects(startRun({ workflow: unknownSkill, cwd: project, inputs: { change: "x", base_branch: "main" }, background: true, origin: "user" }), /unknown skills: nope/);
 
-  const id = await startRun({ workflow: workflow(), cwd: project, inputs: { change: " fix it ", base_branch: "main" }, background: false, origin: "agent", agentId: "agent-1" });
+  const id = await startRun({ workflow: workflow(), cwd: project, inputs: { change: " fix it ", base_branch: "main" }, background: false, origin: "agent" });
   assert.match(id, /^wf-[0-9a-z]+$/);
   const state = readRunJson(id);
   assert.equal(state.status, "running");
@@ -217,7 +237,7 @@ test("a run starts a detached runner with the state pi writes", async () => {
   assert.deepEqual(state.catalog, { skills: { review: skillFile }, mcpServers: ["context7", "my-db"] });
   assert.equal((state.steps as unknown[]).length, 3);
   assert.equal((state.workflow as Workflow).steps[0].agent?.model, "openai/gpt-5");
-  for (const file of ["report.schema.json", "plan.schema.json", "memory.md", "paseo.json", "runner.log"]) {
+  for (const file of ["report.schema.json", "plan.schema.json", "memory.md", "runner.log"]) {
     assert.ok(existsSync(path.join(runDir(id), file)), file);
   }
   await waitFor(() => existsSync(path.join(agentDir, "ext", "workflows", "sessions", String(process.pid))));
@@ -227,7 +247,6 @@ test("a run starts a detached runner with the state pi writes", async () => {
   const { runs } = await listRuns({ cwd: project });
   assert.equal(runs[0].id, id);
   assert.equal(runs[0].ownedHere, true);
-  assert.equal(runs[0].paseoAgentId, "agent-1");
   assert.equal(runs[0].currentStep, 0);
 });
 
@@ -309,7 +328,7 @@ test("a runner that cannot start fails the run with the error", async () => {
   applySettings({ ...settings, runnerPath: path.join(root, "bin", "missing-runner") });
   try {
     const inputs = { change: "x", base_branch: "main" };
-    await assert.rejects(startRun({ workflow: workflow(), cwd: project, inputs, background: true, origin: "user", agentId: null }), /cannot start the runner/);
+    await assert.rejects(startRun({ workflow: workflow(), cwd: project, inputs, background: true, origin: "user" }), /cannot start the runner/);
     const id = (await listRuns({ cwd: project })).runs[0].id;
     const failed = readRunJson(id);
     assert.equal(failed.status, "failed");
@@ -324,56 +343,12 @@ test("a runner that cannot start fails the run with the error", async () => {
   }
 });
 
-test("the watcher retries a failed run card and sends each report once, and forgets deleted runs", async () => {
-  const cards: string[] = [];
-  const reports: string[] = [];
-  let failures = 1;
-  const paseo = {
-    agents: {
-      ref: (agentId: string) => ({
-        timeline: {
-          append: async (item: { id: string }) => {
-            if (failures-- > 0) throw new Error("daemon unavailable");
-            cards.push(`${agentId}:${item.id}`);
-          },
-        },
-        send: async (text: string) => {
-          reports.push(`${agentId}:${text}`);
-        },
-      }),
-    },
-  } as unknown as PaseoApi;
-  const watcher = createRunWatcher(paseo);
-  const inputs = { change: "x", base_branch: "main" };
-  const id = await startRun({ workflow: workflow(), cwd: project, inputs, background: true, origin: "agent", agentId: "agent-2" });
-  writeRunJson(id, { status: "done", endedMs: Date.now() });
-
-  await watcher.tick();
-  assert.deepEqual(cards, []);
-  assert.ok(existsSync(path.join(runDir(id), `reported-${readRunJson(id).endedMs}`)));
-  await watcher.tick();
-  await watcher.tick();
-  assert.deepEqual(cards, [`agent-2:run-${id}`]);
-  assert.equal(reports.length, 1);
-  assert.match(reports[0], new RegExp(`^agent-2:Workflow ship-change \\(${id}\\) done`));
-
-  // An unchanged run is not read again, even when its report claim is gone.
-  for (const name of readdirSync(runDir(id))) if (name.startsWith("reported-")) rmSync(path.join(runDir(id), name));
-  await watcher.tick();
-  assert.equal(cards.length, 1);
-
-  assert.ok(watcher.watched().includes(id));
-  await deleteRun(id);
-  await watcher.tick();
-  assert.equal(watcher.watched().includes(id), false);
-});
-
 test("stopping a watcher releases liveness in the Pi directory that created it", async () => {
   const directory = path.join(root, "watcher-agent");
-  const paseo = {
+  const host = {
     config: { get: async () => ({ config: { providers: { pi: { env: { PI_CODING_AGENT_DIR: directory } } } } }) },
-  } as unknown as PaseoApi;
-  const stop = await withPiProvider(paseo, () => startWatcher(paseo));
+  } as unknown as PiHost;
+  const stop = await withPiProvider(host, () => startWatcher());
   const liveness = path.join(directory, "ext", "workflows", "sessions", String(process.pid));
   try {
     await waitFor(() => existsSync(liveness));

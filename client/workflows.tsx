@@ -1,8 +1,8 @@
 // Saved workflows of a workspace: list as pipelines, create, edit, copy, delete, and run. In a
 // worktree it also offers the workflows saved in the main checkout.
 import { usePiTranslation } from "./messages";
-import { useRpc } from "@getpaseo/plugin/client";
-import { Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { useRpc } from "../orca/client";
+import { Icon, useToast } from "../orca/ui";
 import { Fragment, useEffect, useState } from "react";
 import { View } from "react-native";
 import { overviewRpc, workflowDeleteRpc, workflowGetRpc, workflowsListRpc, type ScopeName, type WorkflowListItem } from "../shared/contracts";
@@ -35,8 +35,6 @@ import { useDirInfo, WorkspaceNotices } from "./workspaces";
 export interface WorkflowsTabProps {
   /** Workspace directory; empty shows global workflows only. */
   cwd: string;
-  /** The Paseo agent whose timeline gets the card of runs started here. */
-  agentId?: string;
   onOpenRun: (id: string) => void;
   /** Opens this workflow in the editor on mount. */
   initialEdit?: { name: string; scope: ScopeName } | null;
@@ -57,7 +55,7 @@ interface Editing {
   cwd: string;
 }
 
-export function WorkflowsTab({ cwd, agentId, onOpenRun, initialEdit, initialNew }: WorkflowsTabProps) {
+export function WorkflowsTab({ cwd, onOpenRun, initialEdit, initialNew }: WorkflowsTabProps) {
   const [editing, setEditing] = useState<Editing | null>(
     initialEdit ? { target: { kind: "edit", ...initialEdit }, cwd } : initialNew ? { target: { kind: "new", scope: initialNew }, cwd } : null,
   );
@@ -97,7 +95,6 @@ export function WorkflowsTab({ cwd, agentId, onOpenRun, initialEdit, initialNew 
         workflow={running ? { name: running.name, source: running.source } : null}
         definitionCwd={running?.definitionCwd}
         cwd={cwd || undefined}
-        agentId={agentId}
         onClose={() => setRunning(null)}
         onStarted={onOpenRun}
       />

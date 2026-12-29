@@ -1,9 +1,8 @@
-// One extension: its switch, description, docs, commands you can run from Paseo, config files,
+// One extension: its switch, description, docs, commands you can run from Orca, config files,
 // and, for `deferred`, its rule manager.
 import { usePiTranslation, type PiMessageKey } from "./messages";
-import { openExternalUrl, usePaseo, useRpc } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { useMutation } from "@tanstack/react-query";
+import { openExternalUrl, useRpc } from "../orca/client";
+import { Icon } from "../orca/ui";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -15,7 +14,6 @@ import {
   extensionConfigWriteRpc,
   extensionDocsUrl,
   extensionsInfoRpc,
-  overviewRpc,
   type CommandStep,
   type ExtensionCommand,
   type ExtensionInfo,
@@ -247,45 +245,10 @@ function CommandRow({ command, cwd, first, expanded, onToggle }: { command: Exte
   );
 }
 
-/** The `pi/<provider>/<model>` that Paseo needs to create a pi agent on pi's default model. */
-function piAgentProvider(defaults: { provider: string | null; model: string | null } | undefined): string | null {
-  if (!defaults?.model) return null;
-  if (defaults.provider) return `pi/${defaults.provider}/${defaults.model}`;
-  return defaults.model.includes("/") ? `pi/${defaults.model}` : null;
-}
-
-/** The plugin stopped the agent turn the command started; a new pi agent can run the command instead. */
-function AgentTurn({ command, args, cwd }: { command: string; args: string; cwd: string }) {
+function AgentTurn({ command, args }: { command: string; args: string; cwd: string }) {
   const { t } = usePiTranslation();
-  const paseo = usePaseo();
-  const { navigation } = useUi();
-  const overview = useRpcQuery(overviewRpc, { cwd: cwd || undefined }, { staleTime: 30_000 });
-  const provider = piAgentProvider(overview.data?.defaults);
   const prompt = `/${command}${args.trim() ? ` ${args.trim()}` : ""}`;
-  const create = useMutation({
-    mutationFn: async () => (await paseo.agents.create({ cwd, config: { provider: provider! }, prompt })).id,
-    onSuccess: (agentId) => navigation?.openAgent({ agentId }),
-  });
-  if (create.isSuccess && !navigation) {
-    return <Notice tone="success" title={t("createdAPiAgent")}>{`It runs ${prompt} in ${shortPath(cwd)}. Open it from that workspace's agents in Paseo.`}</Notice>;
-  }
-  const blocker = !cwd
-    ? "Choose a workspace at the top of the screen to run it in a new pi agent."
-    : overview.data && !provider
-      ? "Set pi's default model on the Overview tab to run it in a new pi agent."
-      : null;
-  return (
-    <Stack gap={8}>
-      <Notice
-        tone="warning"
-        title={t("theCommandStartedAnAgentTurn")}
-        action={blocker ? undefined : <Button small variant="primary" icon="Bot" label={t("runInANewPiAgent")} busy={create.isPending} disabled={!provider} onPress={() => create.mutate()} />}
-      >
-        {`This temporary pi session has nobody to watch the turn, so it was stopped. ${blocker ?? `A new pi agent in ${shortPath(cwd)} runs ${prompt} as its first prompt.`}`}
-      </Notice>
-      {create.error ? <ErrorBox error={create.error} title={t("couldNotCreateTheAgent")} /> : null}
-    </Stack>
-  );
+  return <Notice title={t("theCommandStartedAnAgentTurn")}>{`Run this command in a Pi terminal in Orca: ${prompt}`}</Notice>;
 }
 
 export function ConfigFiles({ name, cwd }: { name: string; cwd: string }) {

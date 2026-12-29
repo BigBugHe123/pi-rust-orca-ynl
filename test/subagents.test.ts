@@ -7,7 +7,7 @@ import { subagentDefinition } from "../shared/subagents";
 import { createSubagent, listSubagents } from "../server/subagents";
 
 test("creates Pi subagent definitions at global and project scope without replacing a definition", async (t) => {
-  const root = await realpath(await mkdtemp(path.join(tmpdir(), "paseo-subagents-")));
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "orca-subagents-")));
   t.after(() => rm(root, { recursive: true, force: true }));
   const agentDir = path.join(root, "agent");
   const cwd = path.join(root, "workspace");

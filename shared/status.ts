@@ -1,5 +1,5 @@
 // Live status of the pi work around an agent: background tasks, timers, goals, and workflow runs.
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 import { RunSummarySchema } from "./runs";
 
@@ -49,25 +49,6 @@ export const GoalSchema = z.object({
 });
 export type Goal = z.infer<typeof GoalSchema>;
 
-/** The counts a composer pill shows for one agent. */
-export const AgentStatusSummarySchema = z.object({
-  agentId: z.string(),
-  workspaceId: z.string(),
-  /** pi or pi-rust: the agent has a pi session with background tasks and timers. */
-  isPi: z.boolean(),
-  tasks: z.object({ running: z.number(), failed: z.number(), total: z.number() }),
-  timers: z.number(),
-  goal: z.object({ status: z.string(), done: z.number(), total: z.number() }).nullable(),
-  runs: z.object({ active: z.number(), approvals: z.number() }),
-});
-export type AgentStatusSummary = z.infer<typeof AgentStatusSummarySchema>;
-
-export const statusSummaryRpc = defineRpc({
-  name: "status.summary",
-  input: z.object({}),
-  output: z.object({ agents: z.array(AgentStatusSummarySchema) }),
-});
-
 export const agentStatusRpc = defineRpc({
   name: "status.agent",
   input: z.object({ agentId: z.string().min(1) }),
@@ -92,38 +73,10 @@ export const taskStopRpc = defineRpc({
   output: z.object({ message: z.string() }),
 });
 
-/** Background tasks that ended badly within this window still count on the pill. */
-export const RECENT_FAILURE_MS = 30 * 60_000;
-
 export function isBad(status: BgStatus): boolean {
   return status === "failed" || status === "timed_out" || status === "lost";
 }
 
 export function bgLabel(status: BgStatus): string {
   return status === "timed_out" ? "timed out" : status === "killed" ? "stopped" : status;
-}
-
-/** The short label of a composer pill: what needs you, then what runs, at most three parts. */
-export function pillLabel(summary: AgentStatusSummary): string {
-  const parts: string[] = [];
-  if (summary.runs.approvals > 0) parts.push(summary.runs.approvals === 1 ? "Approve" : `Approve ${summary.runs.approvals}`);
-  if (summary.tasks.running > 0) parts.push(`${summary.tasks.running} bg`);
-  if (summary.runs.active > 0) parts.push(`${summary.runs.active} run${summary.runs.active === 1 ? "" : "s"}`);
-  if (summary.goal && summary.goal.status !== "complete") parts.push(summary.goal.total ? `goal ${summary.goal.done}/${summary.goal.total}` : "goal");
-  if (summary.timers > 0) parts.push(`${summary.timers} timer${summary.timers === 1 ? "" : "s"}`);
-  if (summary.tasks.failed > 0) parts.push(`${summary.tasks.failed} failed`);
-  return parts.length ? parts.slice(0, 3).join(" · ") : "Pi Rust";
-}
-
-/** Whether the pill has anything to show; pi agents always show it as their status hub. */
-export function pillVisible(summary: AgentStatusSummary): boolean {
-  return (
-    summary.isPi ||
-    summary.runs.active > 0 ||
-    summary.runs.approvals > 0 ||
-    summary.tasks.running > 0 ||
-    summary.tasks.failed > 0 ||
-    summary.timers > 0 ||
-    (summary.goal !== null && summary.goal.status !== "complete")
-  );
 }

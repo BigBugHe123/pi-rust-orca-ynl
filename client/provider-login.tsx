@@ -1,5 +1,5 @@
-import { openExternalUrl } from "@getpaseo/plugin/client";
-import { copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { openExternalUrl } from "../orca/client";
+import { copyText, useToast } from "../orca/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
@@ -76,7 +76,6 @@ export function ProviderLogins() {
           ) : null}
         </Card>
       ))}
-      {logout.data?.refreshError ? <ErrorBox error={logout.data.refreshError} /> : null}
       {!visible.length ? <Txt>{t("providerNoMatches")}</Txt> : null}
       {selected ? <WebLogin provider={selected} onClose={() => setSelected(undefined)} /> : null}
     </Stack>
@@ -159,7 +158,7 @@ function WebLogin({ provider, onClose }: { provider: Provider; onClose(): void }
                     <Txt mono weight="600">{event.userCode}</Txt>
                     <Button small label={t("copyProviderLoginCodeAndOpen")} icon="ExternalLink" variant="primary" onPress={() => {
                       void copyText(event.userCode).then(
-                        () => toast.show(t("providerLoginCodeCopied"), { variant: "success" }),
+                        () => toast.show(t("providerLoginCodeCopied")),
                         (error: unknown) => toast.error(errorMessage(error)),
                       );
                       openPage(event.verificationUri);

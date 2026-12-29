@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import path from "node:path";
 import { z } from "zod";
-import type { RpcOutput } from "@getpaseo/plugin";
+import type { RpcOutput } from "../shared/rpc";
 import type { providerLoginStatusRpc } from "../shared/provider-login";
 import { readSettingsFile, writeJsonFile } from "./pi-config";
 
@@ -79,7 +79,7 @@ export async function loginChatGpt(directory: string, device: string, ui: Intera
     try {
       if (request.method !== "GET" || !target.startsWith("/auth/callback?")) throw new Error();
       accept(callback.origin + target);
-      response.end("Sign-in response received. Return to Paseo.");
+      response.end("Sign-in response received. Return to Orca.");
     } catch {
       response.statusCode = 400;
       response.end("This address does not match an active sign-in.");

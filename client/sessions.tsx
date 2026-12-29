@@ -1,7 +1,7 @@
 // pi's saved sessions, by workspace: list, delete, and prune.
 import { usePiTranslation } from "./messages";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { useMemo, useState } from "react";
+import { Icon } from "../orca/ui";
+import { useMemo, useState, type ComponentType } from "react";
 import { Pressable, View } from "react-native";
 import { sessionsListRpc, sessionsPruneRpc, sessionsRemoveRpc, type CommandResult } from "../shared/contracts";
 import { useRpcMutation, useRpcQuery } from "./queries";
@@ -34,7 +34,9 @@ function useSessions(cwd: string, everywhere: boolean) {
   return { list, sessions: list.data?.sessions ?? [] };
 }
 
-export function SessionsTab({ cwd }: { cwd: string }) {
+export type SessionButton = ComponentType<{ sessionId: string; cwd: string }>;
+
+export function SessionsTab({ cwd, Activity }: { cwd: string; Activity?: SessionButton }) {
   const { t } = usePiTranslation();
   const { theme } = useUi();
   const [all, setAll] = useState(!cwd);
@@ -103,13 +105,14 @@ export function SessionsTab({ cwd }: { cwd: string }) {
             {items.map((session, index) => {
               const picked = selected.includes(session.id);
               return (
+                <View key={session.id} style={{ flexDirection: "row", alignItems: "center" }}>
                 <Pressable
-                  key={session.id}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: picked }}
                   accessibilityLabel={`Session ${session.shortId}`}
                   onPress={() => toggle(session.id)}
                   style={({ hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                    flex: 1,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 12,
@@ -146,6 +149,8 @@ export function SessionsTab({ cwd }: { cwd: string }) {
                     {relativeTime(session.modified ? Date.parse(session.modified) : null, t)}
                   </Txt>
                 </Pressable>
+                {Activity && <Activity sessionId={session.id} cwd={session.cwd} />}
+                </View>
               );
             })}
           </Card>

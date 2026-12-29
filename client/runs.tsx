@@ -1,6 +1,6 @@
 // The list of workflow runs, grouped by what needs attention, and helpers the run view and card share.
 import { usePiTranslation } from "./messages";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon } from "../orca/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { runControlRpc, runsListRpc } from "../shared/contracts";

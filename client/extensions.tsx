@@ -1,6 +1,6 @@
 // pi extensions: installed (global or per workspace), packages, the marketplace, and installs.
 import { usePiTranslation } from "./messages";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon } from "../orca/ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import {
@@ -269,7 +269,7 @@ function InstallSource({ scope, act, busy }: { scope: ScopeName; act: Act; busy:
             onChangeText={setSource}
             placeholder="npm:@scope/pkg · git:github.com/user/repo · ./path"
             mono
-            hint={t("extensionsRunAsCodeOnTheDaemon")}
+            hint={t("extensionsRunOnThisComputer")}
             onSubmit={() => valid && act("install", source.trim())}
           />
         </View>

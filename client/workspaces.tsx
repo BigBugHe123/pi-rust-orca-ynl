@@ -1,8 +1,8 @@
-// Paseo workspaces as pi sees them: projects with their main checkout and worktrees, the
+// Orca workspaces as pi sees them: projects with their main checkout and worktrees, the
 // workspace a directory belongs to, and pickers and chips that name it by project and branch.
 import { usePiTranslation } from "./messages";
-import { usePaseo } from "@getpaseo/plugin/client";
-import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { listWorkspaces } from "../orca/client";
+import { Icon, ScrollView } from "../orca/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -43,7 +43,7 @@ export interface WorkspaceIndex {
   find(dir: string | null | undefined): { workspace: WorkspaceInfo | null; project: ProjectInfo | null };
 }
 
-interface RawWorkspace {
+export interface RawWorkspace {
   id: string;
   projectId: string;
   projectDisplayName: string;
@@ -55,7 +55,7 @@ interface RawWorkspace {
   title?: string | null;
   internal?: boolean;
   archivingAt?: string | null;
-  gitRuntime?: { currentBranch?: string | null; isPaseoOwnedWorktree?: boolean; isDirty?: boolean | null } | null;
+  gitRuntime?: { currentBranch?: string | null; isDirty?: boolean | null } | null;
   githubRuntime?: { pullRequest?: { number?: number; title: string; url: string; state: string } | null } | null;
 }
 
@@ -114,10 +114,9 @@ export function buildIndex(raw: RawWorkspace[]): Omit<WorkspaceIndex, "loading">
 }
 
 export function useWorkspaceIndex(): WorkspaceIndex {
-  const paseo = usePaseo();
   const query = useQuery({
-    queryKey: ["paseo.workspaces"],
-    queryFn: async () => (await paseo.workspaces.list()).entries as unknown as RawWorkspace[],
+    queryKey: ["orca.workspaces"],
+    queryFn: async () => listWorkspaces(),
     staleTime: 15_000,
     refetchInterval: 30_000,
   });
@@ -133,15 +132,14 @@ export function useDirInfo(cwd: string | null | undefined) {
   return useRpcQuery(dirInfoRpc, { cwd: cwd || "/" }, { enabled: Boolean(cwd), staleTime: 10_000 });
 }
 
-/** `Project · branch` for a directory, with its kind, and an Open action when it is a Paseo workspace. */
-export function WorkspaceChip({ dir, open = true, size = "sm" }: { dir: string; open?: boolean; size?: "sm" | "md" }) {
+/** `Project · branch` for a directory, with its kind. */
+export function WorkspaceChip({ dir, size = "sm" }: { dir: string; open?: boolean; size?: "sm" | "md" }) {
   const { t } = usePiTranslation();
-  const { theme, navigation } = useUi();
+  const { theme } = useUi();
   const index = useWorkspaceIndex();
   const { workspace, project } = index.find(dir);
   const label = workspace ? `${workspace.projectName} · ${workspace.label}` : project ? `${project.name} · ${shortPath(dir)}` : shortPath(dir);
   const kind = workspace?.kind ?? null;
-  const canOpen = open && workspace && navigation;
   return (
     <Row gap={6} style={{ flexShrink: 1 }}>
       <Icon name={kindIcon(kind)} size={size === "md" ? 15 : 13} color={theme.colors.foregroundMuted} />
@@ -150,11 +148,6 @@ export function WorkspaceChip({ dir, open = true, size = "sm" }: { dir: string; 
       </Txt>
       {workspace?.kind === "worktree" ? <Badge label={t("worktree")} /> : null}
       {workspace?.dirty ? <View accessibilityLabel={t("uncommittedChanges")} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.statusWarning }} /> : null}
-      {canOpen ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Open workspace ${label}`} hitSlop={6} onPress={() => navigation?.openWorkspace({ workspaceId: workspace.id })}>
-          <Icon name="ArrowUpRight" size={14} color={theme.colors.foregroundMuted} />
-        </Pressable>
-      ) : null}
     </Row>
   );
 }
@@ -330,7 +323,7 @@ export function WorkspacePickerModal({
 
 /** What pi does with a worktree's or an untrusted directory's `.pi/` files. */
 export function WorkspaceNotices({ cwd, what = "project workflows, settings, and extensions" }: { cwd: string; what?: string }) {
-  const { t } = usePiTranslation();
+  const { t, locale } = usePiTranslation();
   const info = useDirInfo(cwd);
   const index = useWorkspaceIndex();
   if (!cwd || !info.data) return null;
@@ -338,10 +331,12 @@ export function WorkspaceNotices({ cwd, what = "project workflows, settings, and
   const main = data.git?.mainCheckout ? index.find(data.git.mainCheckout).workspace : null;
   return (
     <Stack gap={8}>
-      {!data.exists ? <Notice tone="danger">{`${cwd} does not exist on the daemon machine.`}</Notice> : null}
+      {!data.exists ? <Notice tone="danger">{`${cwd} does not exist on this computer.`}</Notice> : null}
       {data.exists && !data.trusted ? (
         <Notice tone="warning" title={t("piDoesNotTrustThisDirectory")}>
-          {`pi ignores its .pi folder, so ${what} here do not load. Start pi in this directory once and trust it, or set defaultProjectTrust to "always".`}
+          {(locale.startsWith("zh")
+            ? "在面板顶部打开「设置 → 目录信任」，核对工作区路径后再决定是否信任。"
+            : "Open Settings → Directory trust at the top of the panel and check the workspace path before trusting it.")}
         </Notice>
       ) : null}
       {data.git?.isWorktree ? (
@@ -351,31 +346,4 @@ export function WorkspaceNotices({ cwd, what = "project workflows, settings, and
       ) : null}
     </Stack>
   );
-}
-
-export interface NewWorktree {
-  projectId: string;
-  projectRoot: string;
-  branchName?: string;
-  baseBranch?: string;
-  title?: string;
-}
-
-/** Creates a Paseo worktree workspace and returns its id and directory. */
-export async function createWorktree(paseo: ReturnType<typeof usePaseo>, request: NewWorktree): Promise<{ id: string; directory: string }> {
-  const handle = await paseo.workspaces.create({
-    title: request.title,
-    source: {
-      kind: "worktree",
-      cwd: request.projectRoot,
-      projectId: request.projectId,
-      action: "branch-off",
-      branchName: request.branchName || undefined,
-      baseBranch: request.baseBranch || undefined,
-    },
-  });
-  let directory = handle.directory;
-  if (!directory) directory = (await handle.refresh())?.workspaceDirectory ?? null;
-  if (!directory) throw new Error("Paseo created the worktree but did not report its directory.");
-  return { id: handle.id, directory };
 }

@@ -2,8 +2,7 @@
 // it is a linked worktree and of which main checkout, and whether pi trusts it.
 import { execFile } from "node:child_process";
 import path from "node:path";
-import type { PaseoApi } from "./paseo";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import type { dirInfoRpc } from "../shared/contracts";
 import { exists } from "./fsutil";
 import { projectDir } from "./pi";
@@ -47,17 +46,4 @@ export async function dirInfo({ cwd }: RpcInput<typeof dirInfoRpc>): Promise<Rpc
     hasProjectPi: await exists(projectDir(resolved)),
     git: info,
   };
-}
-
-/** Creates a Paseo worktree of the project that holds `cwd`, branched off its default branch. */
-export async function createRunWorktree(paseo: PaseoApi, cwd: string, branchName: string | undefined, title: string): Promise<{ id: string; directory: string }> {
-  const info = await dirInfo({ cwd });
-  if (!info.git) throw new Error(`${cwd} is not in a git checkout, so it cannot have worktrees.`);
-  const handle = await paseo.workspaces.create({
-    title,
-    source: { kind: "worktree", cwd: info.git.mainCheckout, action: "branch-off", branchName: branchName || undefined },
-  });
-  const directory = handle.directory ?? (await handle.refresh())?.workspaceDirectory ?? null;
-  if (!directory) throw new Error("Paseo created the worktree but did not report its directory.");
-  return { id: handle.id, directory };
 }

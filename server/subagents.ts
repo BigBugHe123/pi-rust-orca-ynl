@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import type { subagentCreateRpc, subagentListRpc } from "../shared/subagents";
 import { exists, listDir, readText } from "./fsutil";
 import { mainCheckoutDir } from "./mcp";

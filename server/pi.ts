@@ -1,4 +1,4 @@
-// Pi launch configuration for one Paseo operation.
+// Pi launch configuration for one Orca operation.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -6,7 +6,6 @@ import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import type { PaseoApi } from "./paseo";
 
 export function expandHome(value: string): string {
   if (value === "~") return homedir();
@@ -26,26 +25,26 @@ const providerSchema = z.object({
   env: z.record(z.string(), z.string()).optional(),
 });
 
-function defaultPiCommand(daemonEnv: Record<string, string>): string {
-  return daemonEnv.PI_COMMAND ?? process.env.PI_COMMAND ?? "pi";
+function defaultPiCommand(hostEnv: Record<string, string>): string {
+  return hostEnv.PI_COMMAND ?? process.env.PI_COMMAND ?? "pi";
 }
 
-function resolvePi(provider?: unknown, daemonEnv: Record<string, string> = {}): PiProvider {
+function resolvePi(provider?: unknown, hostEnv: Record<string, string> = {}): PiProvider {
   const { command, env: configuredEnv } = providerSchema.parse(provider ?? {});
-  const env = { ...daemonEnv, ...configuredEnv };
+  const env = { ...hostEnv, ...configuredEnv };
   const configuredDir = env.PI_CODING_AGENT_DIR ?? process.env.PI_CODING_AGENT_DIR;
   const directory = configuredDir
     ? path.resolve(expandHome(configuredDir))
     : path.join(homedir(), ".pi", "agent");
   return {
-    command: command ?? [defaultPiCommand(daemonEnv)],
+    command: command ?? [defaultPiCommand(hostEnv)],
     env: { ...env, PI_CODING_AGENT_DIR: directory },
     directory,
   };
 }
 
-export async function withPiProvider<T>(paseo: PaseoApi, work: () => T | Promise<T>): Promise<T> {
-  const { config } = await paseo.config.get();
+export async function withPiProvider<T>(host: PiHost, work: () => T | Promise<T>): Promise<T> {
+  const { config } = await host.config.get();
   return providerContext.run(resolvePi(config.providers?.pi, config.envOverrides), work);
 }
 
@@ -94,16 +93,16 @@ export function which(name: string): string | null {
   return null;
 }
 
-export async function setPiExecutable(command: string, paseo: PaseoApi) {
+export async function setPiExecutable(command: string, host: PiHost) {
   const executable = command ? which(command) : undefined;
   if (command && !executable) throw new Error("Pi executable not found or not executable.");
 
-  const { config } = await paseo.config.get();
+  const { config } = await host.config.get();
   const [previous, ...args] = resolvePi(config.providers?.pi, config.envOverrides).command;
   const next = executable ?? defaultPiCommand(config.envOverrides ?? {});
   if (next === previous) return { command: next, changed: false };
 
-  await paseo.config.patch({ providers: { pi: { command: [next, ...args] } } });
+  await host.config.patch({ providers: { pi: { command: [next, ...args] } } });
   return { command: next, changed: true };
 }
 
@@ -114,7 +113,7 @@ export function piCommandPath(): string | null {
 export function piLaunch(args: string[]): [string, ...string[]] {
   const [, ...prefix] = currentPi().command;
   const binary = piCommandPath();
-  if (!binary) throw new Error("Pi was not found. Configure the Pi provider in Paseo or put pi on the daemon's PATH.");
+  if (!binary) throw new Error("Pi was not found. Set the Pi executable path in settings or put pi on PATH.");
   return [binary, ...prefix, ...args];
 }
 
@@ -188,4 +187,11 @@ export function runProgram(program: string, args: string[], options: RunOptions 
       child.stdin?.end(options.input);
     }
   });
+}
+
+export interface PiHost {
+  config: {
+    get(): Promise<{ config: { envOverrides?: Record<string, string>; providers?: { pi?: unknown } } }>;
+    patch(value: { providers: { pi: { command: string[] } } }): Promise<void>;
+  };
 }

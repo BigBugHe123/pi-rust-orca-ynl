@@ -1,9 +1,6 @@
-// Plugin settings: where pi lives, and how runs and agent tools behave.
-import { usePiTranslation, type PiMessageKey } from "./messages";
+import { usePiTranslation } from "./messages";
 import { useQueryClient } from "@tanstack/react-query";
-import type { RpcOutput } from "@getpaseo/plugin";
-import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { useSettings } from "@getpaseo/plugin/client";
+import type { RpcOutput } from "../shared/rpc";
 import {
   FlatList,
   Icon,
@@ -13,98 +10,13 @@ import {
   SettingsSection,
   SettingsSelect,
   SettingsSwitch,
-} from "@getpaseo/plugin/client/ui";
+} from "../orca/ui";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { chatToolDefaultsRpc } from "../shared/chat-policy";
-import { AGENT_TOOL_MODES, defaultToolsReadRpc, defaultToolsWriteRpc, modelsRpc, piExecutableReadRpc, piExecutableWriteRpc, PI_PERMISSION_MODES, pluginSettings, type PiBasicTool, type PiPermissionMode, type PluginSettingsValues } from "../shared/contracts";
+import { Pressable, View } from "react-native";
+import { defaultToolsReadRpc, defaultToolsWriteRpc, modelsRpc, piExecutableReadRpc, piExecutableWriteRpc, type PiBasicTool } from "../shared/contracts";
 import { THINKING_LEVELS } from "../shared/workflow";
 import { useRpcMutation, useRpcQuery } from "./queries";
-import { Button, ErrorBox, Field, Row, Spinner, Txt, UiModal, UiProvider, useUi } from "./ui";
-
-const TOOL_LABELS: Record<(typeof AGENT_TOOL_MODES)[number], PiMessageKey> = {
-  all: "everyAgent",
-  "non-pi": "everyAgentExceptPiAgentsTheyHave",
-  off: "noAgent",
-};
-
-const PERMISSION_LABELS: Record<PiPermissionMode, PiMessageKey> = {
-  auto: "piApprovalAuto",
-  ask: "piApprovalAsk",
-  bypass: "piApprovalBypass",
-};
-
-export function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
-  const { t } = usePiTranslation();
-  const settings = useSettings(pluginSettings);
-  const savedRunner = settings.status === "ready" ? settings.values.runnerPath : "";
-  if (settings.status === "loading") {
-    return <Text style={{ color: theme.colors.foregroundMuted }}>{t("loading")}</Text>;
-  }
-  if (settings.status === "error" || settings.status === "invalid") {
-    return (
-      <SettingsSection title={t("settings")}>
-        <SettingsCard>
-          <SettingsAction label={t("theStoredSettingsCannotBeRead")} hint={settings.error} actionLabel={t("reset")} onPress={() => void settings.reset()} />
-        </SettingsCard>
-      </SettingsSection>
-    );
-  }
-  const save = (patch: Partial<PluginSettingsValues>) =>
-    void settings.save({ ...settings.values, ...patch }, settings.revision);
-  return (
-    <>
-      <UiProvider theme={theme} compact={layout.compact}>
-        <SettingsSection title="pi">
-          <SettingsCard>
-            <PiExecutableSetting />
-            <PathSetting
-              key={savedRunner}
-              label={t("workflowRunner")}
-              hint={t("emptyThePiRustExtBinaryOf")}
-              placeholder="/path/to/pi-rust-ext"
-              value={savedRunner}
-              pending={settings.saving}
-              error={settings.saveError}
-              onSave={(runnerPath) => save({ runnerPath })}
-            />
-          </SettingsCard>
-        </SettingsSection>
-        <SessionDefaultsSettings />
-      </UiProvider>
-      <SettingsSection title={t("workflowRuns")}>
-        <SettingsCard>
-          <SettingsSwitch
-            label={t("runInTheBackgroundByDefault")}
-            hint={t("backgroundRunsKeepGoingWhenThePlugin")}
-            value={settings.values.defaultBackground}
-            disabled={settings.saving}
-            onValueChange={(value) => save({ defaultBackground: value })}
-          />
-          <SettingsSwitch
-            label={t("reportRunEndsToTheAgentThat")}
-            hint={t("whenAPaseoAgentStartsARun")}
-            value={settings.values.reportToAgent}
-            disabled={settings.saving}
-            onValueChange={(value) => save({ reportToAgent: value })}
-          />
-        </SettingsCard>
-      </SettingsSection>
-      <SettingsSection title={t("agentTools")}>
-        <SettingsCard>
-          <SettingsSelect
-            label={t("agentsWithThePiWorkflowsAndPi")}
-            hint={t("changesApplyWhenAnAgentSessionOpens")}
-            value={settings.values.agentTools}
-            disabled={settings.saving}
-            options={AGENT_TOOL_MODES.map((mode) => ({ label: t(TOOL_LABELS[mode]), value: mode }))}
-            onValueChange={(value) => save({ agentTools: value })}
-          />
-        </SettingsCard>
-      </SettingsSection>
-    </>
-  );
-}
+import { Button, ErrorBox, Field, Row, Spinner, Txt, UiModal, useUi } from "./ui";
 
 function PathSetting({
   label, hint, placeholder, value, pending, error, onSave,
@@ -130,12 +42,12 @@ function PathSetting({
   );
 }
 
-function PiExecutableSetting() {
+export function PiExecutableSetting() {
   const { t } = usePiTranslation();
   const queries = useQueryClient();
   const current = useRpcQuery(piExecutableReadRpc, {});
   const save = useRpcMutation(piExecutableWriteRpc, {
-    invalidates: ["pi.overview", "pi.doctor", modelsRpc.name, defaultToolsReadRpc.name, "pi.auth.check"],
+    invalidates: ["local.preferences", "pi.overview", "pi.doctor", modelsRpc.name, defaultToolsReadRpc.name, "pi.auth.check"],
     onSuccess: ({ command }) => queries.setQueryData([piExecutableReadRpc.name, {}], { command }),
   });
   if (current.error) return <ErrorBox error={current.error} />;
@@ -149,7 +61,7 @@ function PiExecutableSetting() {
       placeholder="pi"
       value={command}
       pending={save.isPending}
-      error={save.error?.message ?? save.data?.refreshError}
+      error={save.error?.message}
       onSave={(command) => save.mutate({ command })}
     />
   );
@@ -158,27 +70,9 @@ function PiExecutableSetting() {
 export function SessionDefaultsSettings() {
   const { t } = usePiTranslation();
   const query = useRpcQuery(defaultToolsReadRpc, {});
-  const settings = useSettings(pluginSettings);
-  const queries = useQueryClient();
   return (
     <SettingsSection title={t("piSessionDefaults")} testID="pi-default-tools-settings">
-      {settings.status === "ready" ? (
-        <SettingsCard>
-          <SettingsSelect<PiPermissionMode>
-            label={t("piDefaultPermission")}
-            hint={settings.saveError ?? t("piDefaultPermissionHint")}
-            value={settings.values.permissionMode}
-            options={PI_PERMISSION_MODES.map((value) => ({ label: t(PERMISSION_LABELS[value]), value }))}
-            onValueChange={async (permissionMode) => {
-              if (await settings.save({ ...settings.values, permissionMode }, settings.revision)) {
-                void queries.invalidateQueries({ queryKey: [chatToolDefaultsRpc.name] });
-              }
-            }}
-            disabled={settings.saving}
-            testID="pi-session-default-permission"
-          />
-        </SettingsCard>
-      ) : null}
+      <SettingsCard><PiExecutableSetting /></SettingsCard>
       <SettingsCard>
         {query.isError ? (
           <SettingsAction
@@ -301,8 +195,8 @@ function DefaultToolsFields({
   const [model, setModel] = useState(defaults.model);
   const [thinking, setThinking] = useState(defaults.thinking);
   const save = useRpcMutation(defaultToolsWriteRpc, {
-    invalidates: [defaultToolsReadRpc.name, chatToolDefaultsRpc.name, "pi.settings.read", "pi.overview"],
-    success: ({ refreshError }) => refreshError ? t("piDefaultsSavedWithRefreshError", { error: refreshError }) : t("piSessionDefaultsSaved"),
+    invalidates: [defaultToolsReadRpc.name, "pi.settings.read", "pi.overview"],
+    success: () => t("piSessionDefaultsSaved"),
   });
 
   const toolsChanged = selected.size !== defaults.selected.length || defaults.selected.some((tool) => !selected.has(tool));

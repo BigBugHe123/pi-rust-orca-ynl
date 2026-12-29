@@ -1,4 +1,4 @@
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { z } from "zod";
 import type { discoverModelsRpc, DiscoveredModel } from "../shared/contracts";
 import { THINKING_LEVELS } from "../shared/workflow";
@@ -137,7 +137,7 @@ function resolveSecret(value: string, env: NodeJS.ProcessEnv): string {
     if (braced !== undefined && !/^[A-Za-z_][A-Za-z_0-9]*$/.test(braced)) return match;
     const name = braced ?? bare;
     const secret = Object.hasOwn(env, name) ? env[name] : undefined;
-    if (!secret) throw new Error("A credential environment variable is unset on the Paseo host.");
+    if (!secret) throw new Error("A credential environment variable is unset on the Orca host.");
     return secret;
   });
 }

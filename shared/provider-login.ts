@@ -1,4 +1,4 @@
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 import { CUSTOM_MODEL_APIS } from "./contracts";
 
@@ -46,7 +46,7 @@ export const providerLoginStartRpc = defineRpc({
 export const providerLogoutRpc = defineRpc({
   name: "pi.provider-login.logout",
   input: providerLoginStartRpc.input,
-  output: z.object({ refreshError: z.string().optional() }),
+  output: z.object({}),
 });
 export const providerLoginStatusRpc = defineRpc({
   name: "pi.provider-login.status", input: z.object({ id }), output: session,

@@ -1,9 +1,6 @@
-// The Pi Rust screen, and the Workflows workspace panel.
 import { usePiTranslation, type PiMessageKey } from "./messages";
-import type { PluginScreenProps, PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import { useWorkspace } from "@getpaseo/plugin/client";
-import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { Icon, ScrollView } from "../orca/ui";
+import { useEffect, useState, type ComponentType } from "react";
 import { Pressable, View } from "react-native";
 import { overviewRpc, runsListRpc } from "../shared/contracts";
 import { isActive } from "../shared/runs";
@@ -17,12 +14,12 @@ import { PluginsTab } from "./plugins";
 import { useRpcQuery } from "./queries";
 import { RunView } from "./run-view";
 import { RunsList } from "./runs";
-import { SessionsTab } from "./sessions";
+import { SessionsTab, type SessionButton } from "./sessions";
 import { SessionDefaultsSettings } from "./settings";
 import { SkillsTab } from "./skills";
 import { Badge, BrandMark, FitWidth, Row, Stack, TabBar, Txt, UiProvider, shortPath, useUi } from "./ui";
 import { WorkflowsTab } from "./workflows";
-import { kindIcon, useWorkspaceIndex, WorkspaceChip, WorkspacePickerModal } from "./workspaces";
+import { kindIcon, useWorkspaceIndex, WorkspacePickerModal } from "./workspaces";
 
 const TABS: readonly { id: ManagerTab; labelKey: PiMessageKey; icon: string }[] = [
   { id: "overview", labelKey: "overview", icon: "LayoutDashboard" },
@@ -53,11 +50,13 @@ function runsBadge(counts: { active: number; approvals: number }) {
   return counts.approvals ? { badge: counts.approvals, badgeTone: "warning" as const } : counts.active ? { badge: counts.active, badgeTone: "accent" as const } : {};
 }
 
-export function ManagerScreen({ theme, layout, params, navigation }: PluginScreenProps) {
+type ManagerExtras = { Activity?: SessionButton; SettingsButton?: ComponentType<{ cwd: string; openDefaults: () => void }> };
+
+export function ManagerScreen({ theme, layout, params, SettingsButton, Activity }: { theme: import("./ui").PluginTheme; layout: { compact: boolean }; params: Record<string, string> } & ManagerExtras) {
   return (
-    <UiProvider theme={theme} compact={layout.compact} navigation={navigation}>
+    <UiProvider theme={theme} compact={layout.compact}>
       <FitWidth style={{ flex: 1 }}>
-        <Manager params={params} />
+        <Manager params={params} SettingsButton={SettingsButton} Activity={Activity} />
       </FitWidth>
     </UiProvider>
   );
@@ -114,7 +113,7 @@ function editorRequest(params: Record<string, string>): EditorRequest | null {
   return params.new ? { edit: null, newScope: scope } : null;
 }
 
-function Manager({ params }: { params: Record<string, string> }) {
+function Manager({ params, SettingsButton, Activity }: { params: Record<string, string> } & ManagerExtras) {
   const { t } = usePiTranslation();
   const { theme, compact } = useUi();
   const [tab, setTab] = useState<ManagerTab>(isTab(params.tab) ? params.tab : params.run ? "runs" : "overview");
@@ -153,8 +152,8 @@ function Manager({ params }: { params: Record<string, string> }) {
         <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", justifyContent: "space-between", gap: 14 }}>
           <Row gap={12}>
             <BrandMark size={compact ? 26 : 30} />
-            <Stack gap={0}>
-              <Row gap={8}>
+            <Stack gap={0} style={SettingsButton ? { flex: 1 } : undefined}>
+              <Row gap={8} wrap>
                 <Txt size="xl" weight="700">
                   Pi Rust
                 </Txt>
@@ -164,6 +163,7 @@ function Manager({ params }: { params: Record<string, string> }) {
                 {overview.data ? `pi · ${overview.data.agentDir}` : t("agentHarnessExtensionsAndWorkflows")}
               </Txt>
             </Stack>
+            {SettingsButton && <SettingsButton cwd={cwd} openDefaults={() => setTab("defaults")} />}
           </Row>
           <WorkspaceSwitcher cwd={cwd} onPress={() => setPicking(true)} />
         </View>
@@ -187,67 +187,10 @@ function Manager({ params }: { params: Record<string, string> }) {
           {tab === "context" ? <ContextTab cwd={cwd} /> : null}
           {tab === "workflows" ? <WorkflowsTab cwd={cwd} onOpenRun={openRun} initialEdit={opening?.edit ?? null} initialNew={opening?.newScope ?? null} /> : null}
           {tab === "runs" ? run ? <RunView id={run} onBack={() => setRun(null)} /> : <RunsList cwd={cwd || undefined} scopeToggle onOpen={setRun} /> : null}
-          {tab === "sessions" ? <SessionsTab cwd={cwd} /> : null}
+          {tab === "sessions" ? <SessionsTab cwd={cwd} Activity={Activity} /> : null}
         </Stack>
       </ScrollView>
       <WorkspacePickerModal open={picking} value={cwd} allowNone title={t("chooseAWorkspace")} onChange={setCwd} onClose={() => setPicking(false)} />
-    </View>
-  );
-}
-
-type PanelTab = "workflows" | "runs";
-
-export function WorkflowsPanel({ theme, layout, workspaceId, navigation }: PluginWorkspacePanelProps) {
-  return (
-    <UiProvider theme={theme} compact={layout.compact} navigation={navigation}>
-      <FitWidth style={{ flex: 1 }}>
-        <Panel workspaceId={workspaceId} />
-      </FitWidth>
-    </UiProvider>
-  );
-}
-
-function Panel({ workspaceId }: { workspaceId: string }) {
-  const { t } = usePiTranslation();
-  const { theme, compact } = useUi();
-  const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
-  const [tab, setTab] = useState<PanelTab>("workflows");
-  const [run, setRun] = useState<string | null>(null);
-  const counts = useRunCounts(directory || undefined);
-  const openRun = (id: string) => {
-    setRun(id);
-    setTab("runs");
-  };
-  return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
-      <ScrollView contentContainerStyle={{ padding: compact ? 12 : 18, paddingBottom: 40, gap: 16 }} keyboardShouldPersistTaps="handled">
-        <Row gap={10} justify="space-between" wrap>
-          <Row gap={10} style={{ flexShrink: 1 }}>
-            <BrandMark size={20} />
-            {directory ? <WorkspaceChip dir={directory} open={false} size="md" /> : null}
-          </Row>
-        </Row>
-        <TabBar
-          tabs={[
-            { id: "workflows" as const, label: t("workflows"), icon: "Workflow" },
-            { id: "runs" as const, label: t("runs"), icon: "Activity", ...runsBadge(counts) },
-          ]}
-          value={tab}
-          onChange={(next) => {
-            setTab(next);
-            setRun(null);
-          }}
-        />
-        {!directory ? (
-          <Txt tone="muted">{t("thisWorkspaceHasNoDirectory")}</Txt>
-        ) : tab === "workflows" ? (
-          <WorkflowsTab cwd={directory} onOpenRun={openRun} />
-        ) : run ? (
-          <RunView id={run} onBack={() => setRun(null)} />
-        ) : (
-          <RunsList cwd={directory} scopeToggle onOpen={setRun} />
-        )}
-      </ScrollView>
     </View>
   );
 }

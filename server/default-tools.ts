@@ -1,9 +1,8 @@
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { z } from "zod";
 import { PI_BASIC_TOOL_NAMES, PiThinkingLevelSchema, type defaultToolsReadRpc, type defaultToolsWriteRpc } from "../shared/contracts";
 import { invalidateModelCache } from "./manage";
 import { editPiSettings, readSettingsFile, settingsPath } from "./pi-config";
-import type { PaseoApi } from "./paseo";
 
 const DefaultToolsSchema = z.array(z.string());
 const PI_DEFAULT_TOOLS = ["read", "bash", "edit", "write"];
@@ -45,7 +44,6 @@ export async function readDefaultTools(
 
 export async function writeDefaultTools(
   input: RpcInput<typeof defaultToolsWriteRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof defaultToolsWriteRpc>> {
   const file = settingsPath("global");
   if (file !== input.path) throw new Error("The Pi settings file has changed. Reload this screen before saving.");
@@ -67,16 +65,6 @@ export async function writeDefaultTools(
       else settings.defaultThinkingLevel = input.thinking;
     }
   });
-  if (input.model === undefined && input.thinking === undefined) return { path: file };
-  return { path: file, refreshError: await refreshPiModels(paseo) };
-}
-
-export async function refreshPiModels(paseo: PaseoApi): Promise<string | undefined> {
-  invalidateModelCache();
-  try {
-    const result = await paseo.providers.refresh({ providers: ["pi"] });
-    return result.acknowledged ? undefined : "Paseo did not acknowledge the model catalog refresh";
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
+  if (input.model !== undefined || input.thinking !== undefined) invalidateModelCache();
+  return { path: file };
 }

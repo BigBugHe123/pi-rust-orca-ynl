@@ -76,8 +76,6 @@ export const RunSummarySchema = z.object({
   currentStepName: z.string().nullable(),
   activity: z.string(),
   inputs: z.record(z.string(), z.string()),
-  /** The Paseo agent that started the run, when one did. */
-  paseoAgentId: z.string().nullable(),
 });
 
 export const RunDetailSchema = RunSummarySchema.extend({

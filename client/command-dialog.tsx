@@ -1,7 +1,7 @@
 // The dialog an extension command waits on: a select, a confirm, an input, or an editor, answered
-// from Paseo. A dialog with a timeout counts down and gives up when pi does.
+// from Orca. A dialog with a timeout counts down and gives up when pi does.
 import { usePiTranslation } from "./messages";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon } from "../orca/ui";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { CommandAnswer, CommandDialog } from "../shared/contracts";

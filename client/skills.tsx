@@ -2,7 +2,7 @@
 // them. Turn one off (a `skills` or `prompts` settings entry, as `pi config` writes), edit it,
 // create one, or delete it. Skills and prompts of Claude plugins are managed in their plugin.
 import { usePiTranslation, type PiMessageKey } from "./messages";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon } from "../orca/ui";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { deferredConfigRpc, decide, type DeferredMode } from "../shared/deferred";

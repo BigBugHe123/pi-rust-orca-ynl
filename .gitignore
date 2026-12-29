@@ -1,5 +1,5 @@
 node_modules/
 .test-build/
-scripts/snapshots/.build/
 .DS_Store
-/yannelli-pi-rust-paseo-*.tgz
+
+/dist/

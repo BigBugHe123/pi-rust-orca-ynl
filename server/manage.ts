@@ -1,7 +1,7 @@
 // pi itself and its extensions: version, doctor, updates, models, settings files, sessions,
 // stats, usage, and installed or marketplace extensions.
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import type {
   AuthCheck,
   authCheckRpc,

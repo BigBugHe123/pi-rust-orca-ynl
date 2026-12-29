@@ -1,7 +1,7 @@
 import { CUSTOM_MODEL_APIS } from "../shared/contracts";
 import { rpcBootstrap } from "./rpc";
 
-export const providerLoginCommand = "paseo-provider-catalog";
+export const providerLoginCommand = "orca-provider-catalog";
 
 // Loaded only by the plugin's disposable Pi RPC process.
 export const providerLoginExtension = String.raw`

@@ -1,7 +1,7 @@
 // The `deferred` extension: its rules from every source, one-tap mode changes, new rules, a check
 // of which rule decides a name, its options, and its live status from `/deferred status`.
 import { usePiTranslation, type PiMessageKey } from "./messages";
-import type { RpcOutput } from "@getpaseo/plugin";
+import type { RpcOutput } from "../shared/rpc";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { catalogRpc, extensionCommandRunRpc } from "../shared/contracts";

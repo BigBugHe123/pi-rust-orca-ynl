@@ -2,8 +2,8 @@
 // claude-marketplace extension. Plugins bring skills, prompt commands, subagents, hooks, and MCP
 // servers into pi. Every change runs `/claude-plugins …` in a temporary pi session.
 import { usePiTranslation, type PiMessageKey } from "./messages";
-import { openExternalUrl } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { openExternalUrl } from "../orca/client";
+import { Icon } from "../orca/ui";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { claudeRunRpc, claudeStateRpc, type ClaudeAction, type ClaudePlugin, type ClaudeScope, type Marketplace, type PluginStatus } from "../shared/claude";

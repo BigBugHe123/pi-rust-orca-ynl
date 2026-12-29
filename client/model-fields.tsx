@@ -1,4 +1,4 @@
-import { SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsSwitch } from "../orca/ui";
 import {
   CUSTOM_MODEL_DEFAULT_CONTEXT,
   CUSTOM_MODEL_DEFAULT_MAX_TOKENS,

@@ -1,9 +1,8 @@
-// Shared React Native primitives on Paseo's type, spacing, and radius scale. Every color comes
+// Shared React Native primitives on Orca's type, spacing, and radius scale. Every color comes
 // from the host theme; status colors appear as a 16% tint behind text of the same hue.
 import { usePiTranslation, type PiTranslate } from "./messages";
-import type { PluginTheme } from "@getpaseo/plugin";
-import type { PluginHostNavigationActions } from "@getpaseo/plugin/client";
-import { Icon, Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
+export interface PluginTheme { colors: Record<string, string> }
+import { Icon, Modal, ScrollView, TextInput } from "../orca/ui";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Pressable, Text, View, type ScrollView as NativeScrollView, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import type { RunStatus } from "../shared/runs";
@@ -14,13 +13,12 @@ export interface Ui {
   /** The window's layout, for modals; `compact` can also follow a narrow container (see FitWidth). */
   windowCompact?: boolean;
   /** Navigation is supplied by surfaces with workspace and agent actions. */
-  navigation?: PluginHostNavigationActions;
 }
 
 const UiContext = createContext<Ui | null>(null);
 
-export function UiProvider({ theme, compact, windowCompact, navigation, children }: Ui & { children: ReactNode }) {
-  const value = useMemo(() => ({ theme, compact, windowCompact, navigation }), [theme, compact, windowCompact, navigation]);
+export function UiProvider({ theme, compact, windowCompact, children }: Ui & { children: ReactNode }) {
+  const value = useMemo(() => ({ theme, compact, windowCompact }), [theme, compact, windowCompact]);
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>;
 }
 
@@ -37,7 +35,7 @@ export function FitWidth({ below = NARROW_BELOW, style, children }: { below?: nu
   const narrow = width !== null && width < below;
   return (
     <View style={style} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <UiProvider theme={ui.theme} compact={ui.compact || narrow} windowCompact={ui.windowCompact ?? ui.compact} navigation={ui.navigation}>
+      <UiProvider theme={ui.theme} compact={ui.compact || narrow} windowCompact={ui.windowCompact ?? ui.compact}>
         {children}
       </UiProvider>
     </View>
@@ -838,11 +836,6 @@ export function BrandMark({ size = 28 }: { size?: number }) {
   );
 }
 
-/**
- * The host Modal with this plugin's UI context. On iOS and Android the host renders modal
- * content outside the plugin's React tree and passes on only its own contexts (usePaseo, useRpc,
- * useWorkspace), so the UI context has to be provided again inside.
- */
 export function UiModal({
   title,
   open,
@@ -862,7 +855,7 @@ export function UiModal({
   return (
     <Modal title={title} open={open} onOpenChange={(next) => !next && onClose()}>
       <Modal.Content contentContainerStyle={contentContainerStyle} scrollable={scrollable}>
-        <UiProvider theme={ui.theme} compact={ui.windowCompact ?? ui.compact} navigation={ui.navigation}>
+        <UiProvider theme={ui.theme} compact={ui.windowCompact ?? ui.compact}>
           {children}
         </UiProvider>
       </Modal.Content>

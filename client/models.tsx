@@ -1,4 +1,4 @@
-import { Icon, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsSwitch } from "../orca/ui";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView } from "react-native";
 import {
@@ -514,7 +514,6 @@ function AddModel() {
         {importList.data ? (
           <Txt>{t("customModelImported", { count: importList.data.added })}</Txt>
         ) : null}
-        {importList.data?.refreshError ? <ErrorBox error={importList.data.refreshError} /> : null}
         <Button
           label={t("customModelManualImport")}
           icon={manualImportOpen ? "ChevronDown" : "ChevronRight"}
@@ -563,7 +562,6 @@ function AddModel() {
             ) : null}
             {add.error ? <ErrorBox error={add.error} /> : null}
             {add.data ? <Txt>{t("customModelSaved", { path: add.data.path })}</Txt> : null}
-            {add.data?.refreshError ? <ErrorBox error={add.data.refreshError} /> : null}
             <Row justify="flex-end">
               <Button
                 label={t("addCustomModel")}

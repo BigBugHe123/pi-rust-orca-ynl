@@ -1,9 +1,6 @@
-// The client context of this installation, for components that navigate outside their surface
-// (timeline cards, popovers).
-import type { PluginClientContext, PluginScreenParams } from "@getpaseo/plugin/client";
-
 export const SCREEN_ID = "manager";
-export const PANEL_ID = "workflows";
+type PluginScreenParams = Record<string, string>;
+type PluginClientContext = { openScreen(screen: ReturnType<typeof managerScreen>): void };
 
 export type ManagerTab = "overview" | "models" | "defaults" | "extensions" | "mcp" | "plugins" | "skills" | "context" | "workflows" | "runs" | "sessions";
 
@@ -35,10 +32,6 @@ export function rememberCwd(cwd: string): void {
 
 export function setClient(client: PluginClientContext | null): void {
   current = client;
-}
-
-export function getAgentComposer(agentId: string) {
-  return current?.composers({ agentId })[0];
 }
 
 export function managerScreen(params: ManagerParams = {}) {

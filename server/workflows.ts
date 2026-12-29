@@ -2,7 +2,7 @@
 // model-written drafts (extensions/workflows/src/{store,app,planner}.rs).
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import type {
   catalogRpc,
   ScopeName,
@@ -211,7 +211,7 @@ function probe(cwd: string): Promise<ProbeResult> {
       models: (modelList.data as { models: ProbeResult["models"] }).models,
       state: state.data as ProbeResult["state"],
     };
-  }, 45_000, { env: { PI_WORKFLOW_RUN: "paseo-catalog" } });
+  }, 45_000, { env: { PI_WORKFLOW_RUN: "orca-catalog" } });
 }
 
 async function mcpServers(cwd: string): Promise<string[]> {
@@ -356,7 +356,7 @@ export async function draftWorkflow({ description, cwd, model }: RpcInput<typeof
   args.push("--model", model ?? DEFAULT_MODEL);
   if (!model) args.push("--thinking", DEFAULT_THINKING);
   args.push("--", JSON.stringify({ description, available }, null, 2));
-  const result = await runPi(args, { cwd: dir, timeoutMs: 300_000, env: { PI_WORKFLOW_RUN: "paseo-draft" } });
+  const result = await runPi(args, { cwd: dir, timeoutMs: 300_000, env: { PI_WORKFLOW_RUN: "orca-draft" } });
   if (result.code !== 0) {
     throw new Error(`The workflow draft failed: ${(result.stderr.trim() || result.stdout.trim()).split("\n").slice(-4).join("\n")}`);
   }

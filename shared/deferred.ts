@@ -1,6 +1,6 @@
 // The `deferred` extension's rules (extensions/deferred in pi-rust-extensions): each kind maps a
 // pattern to a mode, sources apply in a fixed order, and the last matching rule wins.
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 
 export const DEFERRED_KINDS = ["tools", "skills", "context", "sections"] as const;

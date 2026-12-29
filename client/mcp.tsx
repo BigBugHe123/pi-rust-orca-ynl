@@ -1,9 +1,9 @@
 // The MCP tab: pi's MCP servers for the chosen workspace, with on and off, sign-in and sign-out
 // for OAuth servers, and adding and removing servers.
 import { usePiTranslation, type PiMessageKey, type PiTranslate } from "./messages";
-import type { RpcOutput } from "@getpaseo/plugin";
-import { openExternalUrl } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import type { RpcOutput } from "../shared/rpc";
+import { openExternalUrl } from "../orca/client";
+import { Icon } from "../orca/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";

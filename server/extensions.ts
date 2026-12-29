@@ -1,9 +1,9 @@
-// Using extensions from Paseo: their commands (run in a short-lived pi, which can ask the user
-// through Paseo), their config files, and the rules of the `deferred` extension.
+// Using extensions from Orca: their commands (run in a short-lived pi, which can ask the user
+// through Orca), their config files, and the rules of the `deferred` extension.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import type {
   CommandDialog,
   CommandStep,

@@ -44,7 +44,7 @@ export function withPiRpc<T>(
     ]);
     const child = spawn(binary, args, {
       cwd,
-      env: piEnv({ PI_WORKFLOW_RUN: "paseo", PI_OFFLINE: "1", ...options.env }),
+      env: piEnv({ PI_WORKFLOW_RUN: "orca", PI_OFFLINE: "1", ...options.env }),
       stdio: ["pipe", "pipe", "ignore"],
     });
     const pending = new Map<string, { resolve: (record: Record<string, unknown>) => void; reject: (error: Error) => void }>();
@@ -150,11 +150,11 @@ export async function getPiCommands(rpc: PiRpc): Promise<PiCommand[]> {
 
 /** Allows a local extension command to run in an agent directory without configured models. */
 export const rpcBootstrap = String.raw`
-  pi.registerProvider("paseo-rpc-bootstrap", {
+  pi.registerProvider("orca-rpc-bootstrap", {
     baseUrl: "http://127.0.0.1:1",
     api: "openai-completions",
-    apiKey: "paseo-local-placeholder",
-    models: [{ id: "rpc", name: "Paseo RPC", contextWindow: 1024, maxTokens: 64, input: ["text"] }],
+    apiKey: "orca-local-placeholder",
+    models: [{ id: "rpc", name: "Orca RPC", contextWindow: 1024, maxTokens: 64, input: ["text"] }],
   });
 `;
 
@@ -164,7 +164,7 @@ export async function withPiExtension<T>(
   work: (rpc: PiRpc) => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
-  const directory = await mkdtemp(path.join(tmpdir(), "paseo-pi-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "orca-pi-"));
   try {
     const extension = path.join(directory, name + ".mjs");
     await writeFile(extension, source);

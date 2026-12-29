@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon } from "../orca/ui";
 import { Pressable, View } from "react-native";
 import { PI_BASIC_TOOL_NAMES, type ScopeName } from "../shared/contracts";
 import { SUBAGENT_EXPOSURES, SUBAGENT_PROMPT_MODES, SUBAGENT_THINKING, subagentCreateRpc, subagentDefinition, subagentListRpc } from "../shared/subagents";

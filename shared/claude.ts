@@ -1,7 +1,7 @@
 // Claude Code plugin marketplaces and plugins, as the `claude-marketplace` extension keeps them
 // (extensions/claude-marketplace in pi-rust-extensions). The plugin reads its config, state, and
 // marketplace catalogs, and changes them only through `/claude-plugins` commands.
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 
 export const CLAUDE_SCOPES = ["user", "project"] as const;

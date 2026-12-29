@@ -6,11 +6,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { closeSync, openSync, promises as fs } from "node:fs";
 import path from "node:path";
-import type { PaseoApi } from "./paseo";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import {
-  RUN_CARD_KIND,
-  RUN_CARD_VERSION,
   type RunAction,
   type runFilesRpc,
   type runGetRpc,
@@ -63,16 +60,9 @@ const PLAN_SCHEMA = `{
 }
 `;
 
-/** The side file that links a run to the Paseo agent that started it. The runner ignores it. */
-const PASEO_FILE = "paseo.json";
 /** A pi refreshes its liveness file this often; the runner treats a file older than 10 s as gone. */
 const TOUCH_EVERY_MS = 2_000;
 const OUTPUT_ENTRIES = 400;
-
-interface PaseoLink {
-  agentId: string | null;
-  origin: "user" | "agent";
-}
 
 /** `run.json` as the runner writes it; fields are read defensively. */
 interface RawStep {
@@ -123,7 +113,7 @@ function runDir(id: string): string {
   return path.join(runsDir(), id);
 }
 
-async function readRun(id: string): Promise<{ raw: RawRun; dir: string; link: PaseoLink | null }> {
+async function readRun(id: string): Promise<{ raw: RawRun; dir: string }> {
   const dir = runDir(id);
   let raw: RawRun | null;
   try {
@@ -132,8 +122,7 @@ async function readRun(id: string): Promise<{ raw: RawRun; dir: string; link: Pa
     throw new Error(`Run ${id} has an unreadable run.json: ${(error as Error).message}`);
   }
   if (!raw) throw new Error(`No run ${id}.`);
-  const link = await readJson<PaseoLink>(path.join(dir, PASEO_FILE)).catch(() => null);
-  return { raw, dir, link };
+  return { raw, dir };
 }
 
 function stale(raw: RawRun): boolean {
@@ -164,7 +153,7 @@ function stepsOf(raw: RawRun): StepRun[] {
   });
 }
 
-function summarize(raw: RawRun, link: PaseoLink | null): RunSummary {
+function summarize(raw: RawRun): RunSummary {
   const steps = stepsOf(raw);
   const running = steps.findIndex((step) => step.status === "running");
   const unfinished = steps.findIndex((step) => step.status !== "done");
@@ -196,12 +185,11 @@ function summarize(raw: RawRun, link: PaseoLink | null): RunSummary {
     currentStepName: current !== null ? steps[current].name : null,
     activity: agent >= 0 ? steps[agent].activity : "",
     inputs: raw.inputs ?? {},
-    paseoAgentId: link?.agentId ?? null,
   };
 }
 
 interface CachedRun {
-  /** The stat signature of `run.json` and the link file when the summary was read. */
+  /** The stat signature of `run.json` when the summary was read. */
   key: string;
   /** Null for a run without a readable `run.json`. */
   summary: RunSummary | null;
@@ -216,16 +204,16 @@ async function fileStamp(file: string): Promise<string> {
   return stat ? `${stat.ino}:${stat.mtimeMs}:${stat.size}` : "-";
 }
 
-/** A run's summary, read again only when its `run.json` or link file changed. */
+/** A run's summary, read again only when its `run.json` changed. */
 async function cachedSummary(id: string, runCache: Map<string, CachedRun>): Promise<RunSummary | null> {
   const dir = runDir(id);
-  const key = (await Promise.all([fileStamp(path.join(dir, "run.json")), fileStamp(path.join(dir, PASEO_FILE))])).join("/");
+  const key = await fileStamp(path.join(dir, "run.json"));
   let entry = runCache.get(id);
   if (entry?.key !== key) {
     entry = { key, summary: null, heartbeatMs: 0 };
     try {
-      const { raw, link } = await readRun(id);
-      entry = { key, summary: summarize(raw, link), heartbeatMs: raw.heartbeatMs ?? 0 };
+      const { raw } = await readRun(id);
+      entry = { key, summary: summarize(raw), heartbeatMs: raw.heartbeatMs ?? 0 };
     } catch {
       // A run directory without a readable run.json is skipped, as pi skips it.
     }
@@ -259,9 +247,9 @@ export async function listRuns({ cwd, workflow, limit }: RpcInput<typeof runsLis
 }
 
 export async function getRun({ id }: RpcInput<typeof runGetRpc>): Promise<RpcOutput<typeof runGetRpc>> {
-  const { raw, dir, link } = await readRun(id);
+  const { raw, dir } = await readRun(id);
   const detail: RunDetail = {
-    ...summarize(raw, link),
+    ...summarize(raw),
     steps: stepsOf(raw),
     definition: (raw.workflow ?? {}) as Record<string, unknown>,
     parentModel: raw.parentModel ?? null,
@@ -317,7 +305,7 @@ async function sendCommand(id: string, command: Command): Promise<void> {
   await queue(path.join(runDir(id), "commands"), JSON.stringify(command));
 }
 
-async function activeRun(id: string): Promise<{ raw: RawRun; dir: string; link: PaseoLink | null }> {
+async function activeRun(id: string): Promise<{ raw: RawRun; dir: string }> {
   const run = await readRun(id);
   if (!isActive(run.raw.status ?? "running")) throw new Error(`Run ${id} is not active.`);
   return run;
@@ -351,7 +339,7 @@ export async function setBackground(id: string, background: boolean): Promise<st
   await sendCommand(id, { type: "mode", background, owner: process.pid });
   return background
     ? `${raw.workflow.name} runs in the background.`
-    : `${raw.workflow.name} runs in the foreground of Paseo; it stops as interrupted when the plugin stops.`;
+    : `${raw.workflow.name} runs in the foreground. Stopping the plugin interrupts it.`;
 }
 
 /** Passes `message` to the agent that runs now; it reads it after its current tool call. */
@@ -402,13 +390,6 @@ export async function touchLiveness(): Promise<void> {
   await writeAtomic(livenessFile(), String(Date.now()));
 }
 
-async function ownerAlive(owner: number): Promise<boolean> {
-  const text = await readText(path.join(workflowsRoot(), "sessions", String(owner))).catch(() => null);
-  if (text === null) return false;
-  const at = Number(text.trim());
-  return !Number.isFinite(at) || Date.now() - at < 10_000;
-}
-
 // Starting and resuming ---------------------------------------------------------------------
 
 interface RunnerCommand {
@@ -431,6 +412,11 @@ interface PackageJson {
 }
 
 async function workflowsPackage(): Promise<{ manifest: PackageJson; file: string } | null> {
+  const file = path.join(agentDir(), "extensions", "workflows", "package.json");
+  const manifest = await readJson<PackageJson>(file).catch(() => null);
+  if (manifest?.name === "workflows" || manifest?.name === "@pi-rust-extensions/workflows") {
+    return { manifest, file };
+  }
   const dirs = [
     path.join(agentDir(), "marketplace", "packages"),
     path.join(agentDir(), "npm", "node_modules", "@pi-rust-extensions"),
@@ -454,10 +440,15 @@ export async function workflowsExtension(): Promise<{ installed: boolean; versio
   const found = await workflowsPackage();
   const version = found?.manifest.piMarketplace?.version ?? found?.manifest.version ?? null;
   if (configured) {
-    return { installed: true, version, runner: { command: path.resolve(expandHome(configured)), args: ["workflows"] }, error: null };
+    const command = path.resolve(expandHome(configured));
+    const args = /^pi-ext-workflows(?:\.exe)?$/i.test(path.basename(command)) ? [] : ["workflows"];
+    return { installed: true, version, runner: { command, args }, error: null };
   }
   if (found) {
-    const native = found.manifest.pi?.native?.find((entry) => entry.args?.[0] === "workflows");
+    // Standalone pi-ext-workflows takes --runner directly. The shared pi-rust-ext needs the subcommand.
+    const native = found.manifest.pi?.native?.find((entry) =>
+      entry.args?.[0] === "workflows" || (entry.command && /^pi-ext-workflows(?:\.exe)?$/i.test(path.basename(entry.command))),
+    );
     if (native?.command) {
       const program = path.resolve(path.dirname(found.file), native.command);
       const command = which(process.platform === "win32" && !path.extname(program) ? program + ".exe" : program);
@@ -472,7 +463,7 @@ export async function workflowsExtension(): Promise<{ installed: boolean; versio
     version,
     runner: null,
     error: found
-      ? "The workflows extension is installed, but its pi-rust-ext binary is missing. Run pi update --extensions."
+      ? "The workflows extension is installed, but its runner is missing or not executable. Check the native command in its package.json."
       : "The workflows extension is not installed. Install marketplace:workflows on the Extensions tab.",
   };
 }
@@ -534,7 +525,6 @@ export interface StartRequest {
   inputs: Record<string, string>;
   background: boolean;
   origin: "user" | "agent";
-  agentId: string | null;
 }
 
 export async function startRun(request: StartRequest): Promise<string> {
@@ -590,8 +580,6 @@ export async function startRun(request: StartRequest): Promise<string> {
     ...(available === undefined ? {} : { available }),
   };
   await writeAtomic(path.join(dir, "run.json"), prettyJson(state));
-  const link: PaseoLink = { agentId: request.agentId, origin: request.origin };
-  await writeAtomic(path.join(dir, PASEO_FILE), prettyJson(link));
   await touchLiveness();
   await launchRunner(dir, cwd, state, runner);
   return id;
@@ -635,7 +623,6 @@ export async function resumeRun(id: string): Promise<void> {
 
 export async function startRunRpc(
   input: RpcInput<typeof runStartRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof runStartRpc>> {
   let workflow: Workflow;
   if (input.workflow) {
@@ -654,29 +641,8 @@ export async function startRunRpc(
     inputs: input.inputs,
     background: input.background ?? (Boolean(workflow.background) || currentSettings().defaultBackground),
     origin: input.origin ?? "user",
-    agentId: input.agentId ?? null,
   });
-  if (input.agentId) await appendRunCard(paseo, input.agentId, id, workflow.name);
   return { id };
-}
-
-async function postRunCard(paseo: PaseoApi, agentId: string, runId: string, workflow: string): Promise<void> {
-  await paseo.agents.ref(agentId).timeline.append({
-    type: "plugin",
-    id: `run-${runId}`,
-    kind: RUN_CARD_KIND,
-    version: RUN_CARD_VERSION,
-    data: { runId, workflow },
-  });
-}
-
-/** Adds the card of a run that starts; when that fails, the watcher adds it when the run ends. */
-async function appendRunCard(paseo: PaseoApi, agentId: string, runId: string, workflow: string): Promise<void> {
-  try {
-    await postRunCard(paseo, agentId, runId, workflow);
-  } catch (error) {
-    console.error(`cannot add the run card to agent ${agentId}:`, (error as Error).message);
-  }
 }
 
 // Reports -----------------------------------------------------------------------------------
@@ -696,111 +662,10 @@ export function runReport(run: RunDetail): string {
   return lines.join("\n");
 }
 
-/** Claims the report of a run end, as pi sessions do, so each end is reported once. */
-async function claimReport(dir: string, endedMs: number): Promise<boolean> {
-  try {
-    await (await fs.open(path.join(dir, `reported-${endedMs}`), "wx")).close();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Ticks before the watcher gives up on the card or the report of a run end. */
-const DELIVERY_ATTEMPTS = 10;
-
-/** A claimed run end whose card or report has not reached the agent yet. */
-interface Delivery {
-  agentId: string;
-  workflow: string;
-  card: boolean;
-  report: boolean;
-  attempts: number;
-}
-
-interface Watched {
-  /** `run.json` and the link file at the last complete look; unchanged files are skipped. */
-  stamp: string;
-  delivery: Delivery | null;
-}
-
-/**
- * The run watcher's work, one tick at a time. When a run that a Paseo agent started ends, it
- * claims the report, adds the run card to that agent's timeline, and sends the report to the agent
- * that started the run, as pi reports a run to the agent that started it. A card or report that
- * fails is retried on later ticks.
- */
-export function createRunWatcher(paseo: PaseoApi): { tick: () => Promise<void>; watched: () => string[] } {
-  const runs = new Map<string, Watched>();
-
-  const deliver = async (paseo: PaseoApi, id: string, delivery: Delivery): Promise<void> => {
-    try {
-      if (delivery.card) {
-        await postRunCard(paseo, delivery.agentId, id, delivery.workflow);
-        delivery.card = false;
-      }
-      if (delivery.report) {
-        const { run } = await getRun({ id });
-        await paseo.agents.ref(delivery.agentId).send(runReport(run));
-        delivery.report = false;
-      }
-    } catch (error) {
-      delivery.attempts += 1;
-      if (delivery.attempts < DELIVERY_ATTEMPTS) return;
-      const what = delivery.card ? "the run card" : "the report";
-      console.error(`gave up sending ${what} of run ${id} to agent ${delivery.agentId}:`, (error as Error).message);
-    }
-    const watched = runs.get(id);
-    if (watched) watched.delivery = null;
-  };
-
-  const look = async (paseo: PaseoApi, id: string): Promise<void> => {
-    const dir = path.join(runsDir(), id);
-    const stamp = `${await fileStamp(path.join(dir, "run.json"))} ${await fileStamp(path.join(dir, PASEO_FILE))}`;
-    if (runs.get(id)?.stamp === stamp) return;
-    const link = await readJson<PaseoLink>(path.join(dir, PASEO_FILE)).catch(() => null);
-    const raw = link?.agentId ? await readJson<RawRun>(path.join(dir, "run.json")).catch(() => null) : null;
-    if (!link?.agentId || !raw || isActive(raw.status ?? "running") || raw.endedMs == null) {
-      runs.set(id, { stamp, delivery: null });
-      return;
-    }
-    // A live pi that owns the run reports it; look again until it does or goes away.
-    if (raw.owner !== process.pid && (await ownerAlive(raw.owner ?? 0))) return;
-    runs.set(id, { stamp, delivery: null });
-    if (!(await claimReport(dir, raw.endedMs))) return;
-    const delivery: Delivery = {
-      agentId: link.agentId,
-      workflow: raw.workflow?.name ?? id,
-      card: true,
-      report: link.origin === "agent" && currentSettings().reportToAgent,
-      attempts: 0,
-    };
-    runs.set(id, { stamp, delivery });
-    await deliver(paseo, id, delivery);
-  };
-
-  const tick = async (): Promise<void> => {
-    const ids = new Set((await listDir(runsDir())).filter((id) => id.startsWith("wf-")));
-    for (const id of runs.keys()) if (!ids.has(id)) runs.delete(id);
-    for (const id of ids) {
-      const delivery = runs.get(id)?.delivery;
-      if (delivery) await deliver(paseo, id, delivery);
-      else await look(paseo, id);
-    }
-  };
-
-  return { tick, watched: () => [...runs.keys()] };
-}
-
-/** Runs the run watcher every few seconds and keeps this plugin's liveness file fresh. */
-export function startWatcher(paseo: PaseoApi): () => Promise<void> {
-  const watcher = createRunWatcher(paseo);
+export function startWatcher(): () => Promise<void> {
   let active: Promise<void> | undefined;
   const tick = () => {
-    active ??= (async () => {
-      await touchLiveness();
-      await watcher.tick();
-    })().catch((error) => console.error("run watcher:", (error as Error).message)).finally(() => {
+    active ??= touchLiveness().catch((error) => console.error("run watcher:", (error as Error).message)).finally(() => {
       active = undefined;
     });
   };

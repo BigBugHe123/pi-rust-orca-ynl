@@ -1,13 +1,5 @@
-# Security
+# 安全说明
 
-## Supported versions
+插件使用 Orca 的受信任 Worker，以当前用户权限运行本地 Pi 命令并读写配置和项目文件。只安装来源可信的插件包、扩展和工作流，保存目录信任决定前请核对实际路径。
 
-Security fixes go into the latest release. Update with `paseo plugin update pi-rust`.
-
-## Report a problem
-
-Report a vulnerability privately through [GitHub security advisories](https://github.com/yannelli/pi-rust-paseo/security/advisories/new). Do not open a public issue. Include the versions of the plugin, Paseo, and pi, the steps to reproduce, and what an attacker could do.
-
-## What the plugin can do
-
-Paseo plugins are trusted, unsandboxed code. This plugin runs `pi` and `git` on the daemon machine as the daemon's user, reads and writes pi's files under the agent directory and in workspaces' `.pi` folders, starts the workflows runner, and can stop background task processes. Install it only on daemons where you would run pi yourself.
+发现安全问题时，请私下联系插件维护者，并提供 Orca、插件及 Pi 的版本和最小复现步骤。请从日志中移除凭据、聊天内容及个人路径。

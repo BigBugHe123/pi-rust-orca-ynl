@@ -1,9 +1,8 @@
-import { defineTranslations, useTranslation } from "@getpaseo/plugin/client";
+import { defineTranslations, useTranslation } from "../orca/client";
 import en from "./locales/en.json";
 import zhCN from "./locales/zh-CN.json";
-import { chatTranslations } from "./chat-translations";
 
-export const messages = defineTranslations({ resources: { en, "zh-CN": zhCN, ...chatTranslations } });
+export const messages = defineTranslations({ resources: { en, "zh-CN": zhCN } });
 
 export function usePiTranslation() {
   return useTranslation(messages);

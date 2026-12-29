@@ -3,7 +3,7 @@ import type { CommandResult } from "../shared/contracts";
 import { currentPi, piCacheKey, piLaunch, runProgram, which, type RunOptions, type RunResult } from "./pi";
 import { requestPiExtension, rpcBootstrap, withPiExtension } from "./rpc";
 
-const executableCommand = "paseo-pi-executable";
+const executableCommand = "orca-pi-executable";
 const executableExtension = `
 import process from "node:process";
 export default function (pi) {
@@ -31,7 +31,7 @@ export function piExecutable(): Promise<string> {
   const pending = withPiExtension(executableCommand, executableExtension, async (rpc) => {
     const executable = await requestPiExtension(rpc, executableCommand, {});
     const file = typeof executable === "string" && path.isAbsolute(executable) ? which(executable) : null;
-    if (!file) throw new Error("The Paseo Pi provider did not return its executable.");
+    if (!file) throw new Error("The Orca Pi provider did not return its executable.");
     return file;
   }).finally(() => {
     executables.delete(key);

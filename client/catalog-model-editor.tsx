@@ -1,4 +1,4 @@
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { useState } from "react";
 import { catalogModelDetailsRpc, editCatalogModelRpc } from "../shared/contracts";
 import { usePiTranslation } from "./messages";

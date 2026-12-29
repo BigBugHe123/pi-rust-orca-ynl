@@ -1,7 +1,7 @@
 // The workflow editor: every field of the workflow format, the steps as a pipeline beside the
 // selected step (stacked on compact layouts), a JSON mode, live validation, and model-written drafts.
 import { usePiTranslation } from "./messages";
-import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput, useToast } from "../orca/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -1279,7 +1279,7 @@ function Editor({ cwd, target, onClose, onSaved, onRun }: EditorProps) {
       setOrigin({ name: result.name, scope: result.source });
       setWorkflow((current) => ({ ...current, name: result.name }));
       setDirty(false);
-      toast.show(`Saved ${result.name}`, { variant: "success" });
+      toast.show(`Saved ${result.name}`);
       const saved = { name: result.name, source: result.source };
       onSaved?.(saved);
       if (after === "run") onRun?.(saved);

@@ -12,7 +12,6 @@ import {
   removeModelProviderRpc,
   setModelProviderKeyRpc,
 } from "../shared/contracts";
-import { chatToolDefaultsRpc } from "../shared/chat-policy";
 import { CatalogModelEditor } from "./catalog-model-editor";
 import { CustomModelEditor } from "./custom-model-editor";
 import { usePiTranslation } from "./messages";
@@ -72,7 +71,6 @@ export function ExistingModels() {
       defaultToolsReadRpc.name,
       "pi.overview",
       "pi.settings.read",
-      chatToolDefaultsRpc.name,
     ],
   });
 
@@ -120,7 +118,6 @@ export function ExistingModels() {
     saveCatalogModel.error ??
     remove.error ??
     saveDefault.error;
-  const refreshError = remove.data?.refreshError ?? saveModel.data?.refreshError ?? saveCatalogModel.data?.refreshError ?? saveKey.data?.refreshError ?? saveDefault.data?.refreshError;
   return (
     <Card>
       <Row gap={8} justify="space-between" wrap>
@@ -174,7 +171,6 @@ export function ExistingModels() {
         </Row>
       ) : null}
       {error ? <ErrorBox error={error} /> : null}
-      {refreshError ? <ErrorBox error={refreshError} /> : null}
       {catalog.isLoading || configured.isLoading ? <Spinner /> : null}
       {!groups.size && !catalog.isLoading && !configured.isLoading && !error ? (
         <Txt tone="muted">{t("noModelsMatch")}</Txt>

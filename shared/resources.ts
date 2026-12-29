@@ -1,7 +1,7 @@
 // What pi puts in a session besides its built-in prompt: SYSTEM.md and APPEND_SYSTEM.md, context
 // files (AGENTS.md, CLAUDE.md), skills, and prompt templates. The rules follow pi-rust's
 // crates/pi-coding-agent/src/resources (loader.rs, context.rs, discovery.rs, filters.rs, skills.rs).
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc } from "./rpc";
 import { z } from "zod";
 
 /** The first of these in a directory is its context file. */

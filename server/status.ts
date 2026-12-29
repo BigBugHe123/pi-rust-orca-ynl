@@ -1,18 +1,14 @@
 // What runs around each agent, from the files of pi's extensions: background tasks
 // (ext/background-tasks/sessions/<session>/<task>/task.json), timers
 // (ext/timers/sessions/<session>.json), goals (ext/goal/projects/<cwd slug>/*.json), and
-// workflow runs. A Paseo pi agent's persistence session id is its pi session id.
+// workflow runs.
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { PaseoApi } from "./paseo";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { isActive, type RunSummary } from "../shared/runs";
 import {
-  RECENT_FAILURE_MS,
-  isBad,
   type agentStatusRpc,
-  type AgentStatusSummary,
   type BgStatus,
   type BgTask,
   type Goal,
@@ -33,55 +29,10 @@ interface AgentInfo {
   isPi: boolean;
 }
 
-interface RawAgent {
-  id: string;
-  provider?: string;
-  cwd?: string;
-  workspaceId?: string | null;
-  archivedAt?: string | null;
-  internal?: boolean;
-  persistence?: { provider?: string; sessionId?: string } | null;
-}
-
-function toAgent(raw: RawAgent): AgentInfo {
-  const provider = raw.provider ?? "";
-  const isPi = provider === "pi" || provider === "pi-rust" || provider.startsWith("pi/") || (raw.persistence?.provider ?? "").startsWith("pi");
-  return {
-    id: raw.id,
-    workspaceId: raw.workspaceId ?? null,
-    provider,
-    cwd: raw.cwd ?? "",
-    sessionId: isPi ? (raw.persistence?.sessionId ?? null) : null,
-    isPi,
-  };
-}
-
-async function activeAgents(paseo: PaseoApi): Promise<AgentInfo[]> {
-  const entries: unknown[] = [];
-  let cursor: string | undefined;
-  do {
-    const result = await paseo.agents.list({ scope: "active", page: { limit: 200, cursor } });
-    entries.push(...result.entries);
-    cursor = result.pageInfo?.hasMore ? (result.pageInfo.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-  return entries
-    .map((entry) => (entry as { agent: RawAgent }).agent)
-    .filter((agent) => agent && !agent.archivedAt && !agent.internal)
-    .map(toAgent);
-}
-
-async function findAgent(paseo: PaseoApi, agentId: string): Promise<AgentInfo> {
-  const handle = paseo.agents.ref(agentId);
-  await handle.refresh();
-  const snapshot = handle.current() as unknown as RawAgent | null;
-  if (!snapshot) throw new Error(`No agent ${agentId}.`);
-  return toAgent(snapshot);
-}
-
 // Background tasks ----------------------------------------------------------------------------
 
 function tasksDir(sessionId: string): string {
-  if (!/^[A-Za-z0-9_.-]+$/.test(sessionId)) throw new Error(`Invalid session id ${sessionId}.`);
+  if (sessionId === "." || sessionId === ".." || !/^[A-Za-z0-9_.-]+$/.test(sessionId)) throw new Error(`Invalid session id ${sessionId}.`);
   return path.join(agentDir(), "ext", "background-tasks", "sessions", sessionId);
 }
 
@@ -178,8 +129,13 @@ export async function readTasks(sessionId: string, starts: ProcessStarts = lazyS
   return tasks;
 }
 
+function taskDirectory(sessionId: string, taskId: string): string {
+  if (!taskId || taskId === "." || taskId === ".." || path.basename(taskId) !== taskId) throw new Error("Invalid task id.");
+  return path.join(tasksDir(sessionId), taskId);
+}
+
 export async function taskLog({ sessionId, taskId, maxBytes }: RpcInput<typeof taskLogRpc>): Promise<RpcOutput<typeof taskLogRpc>> {
-  const file = path.join(tasksDir(sessionId), path.basename(taskId), "output.log");
+  const file = path.join(taskDirectory(sessionId, taskId), "output.log");
   const limit = Math.min(maxBytes ?? 16_384, 50_000);
   const bytes = await fs.stat(file).then((s) => s.size).catch(() => 0);
   return { text: await readTail(file, limit), bytes, truncated: bytes > limit };
@@ -187,7 +143,7 @@ export async function taskLog({ sessionId, taskId, maxBytes }: RpcInput<typeof t
 
 /** Stops a running task's process group as bg_kill does: TERM, then KILL after 3 seconds. */
 export async function stopTask({ sessionId, taskId }: RpcInput<typeof taskStopRpc>): Promise<RpcOutput<typeof taskStopRpc>> {
-  const dir = path.join(tasksDir(sessionId), path.basename(taskId));
+  const dir = taskDirectory(sessionId, taskId);
   const raw = await readJson<RawTask>(path.join(dir, "task.json"));
   if (!raw) throw new Error(`No background task ${taskId}.`);
   const starts = await processStarts();
@@ -215,7 +171,7 @@ export async function stopTask({ sessionId, taskId }: RpcInput<typeof taskStopRp
       if (later && leaderStart && later.get(raw.pid!) === leaderStart) signal("SIGKILL");
     });
   }, 3000).unref();
-  await writeAtomic(path.join(dir, "task.json"), prettyJson({ ...raw, status: "killed", endedAt: Date.now(), error: "stopped from Paseo" }));
+  await writeAtomic(path.join(dir, "task.json"), prettyJson({ ...raw, status: "killed", endedAt: Date.now(), error: "stopped from Orca" }));
   return { message: `Stopped ${raw.name ?? taskId}.` };
 }
 
@@ -233,7 +189,7 @@ function every(secs: number): string {
 }
 
 export async function readTimers(sessionId: string): Promise<Timer[]> {
-  if (!/^[A-Za-z0-9_.-]+$/.test(sessionId)) return [];
+  if (sessionId === "." || sessionId === ".." || !/^[A-Za-z0-9_.-]+$/.test(sessionId)) return [];
   const raw = await readJson<RawTimers>(path.join(agentDir(), "ext", "timers", "sessions", `${sessionId}.json`)).catch(() => null);
   if (!raw) return [];
   const timers: Timer[] = [];
@@ -327,63 +283,10 @@ function within(dir: string, parent: string): boolean {
 }
 
 function runsFor(agent: AgentInfo, runs: RunSummary[]): RunSummary[] {
-  return runs.filter((run) => (run.paseoAgentId ? run.paseoAgentId === agent.id : within(run.cwd, agent.cwd)));
+  return runs.filter((run) => within(run.cwd, agent.cwd));
 }
 
-/** Apps poll the summary every few seconds; apps that poll within this window share one read. */
-const SUMMARY_TTL_MS = 1000;
-const summaryCache = new WeakMap<PaseoApi, { directory: string; at: number; result: Promise<{ agents: AgentStatusSummary[] }> }>();
-
-export function statusSummary(paseo: PaseoApi | null): Promise<{ agents: AgentStatusSummary[] }> {
-  if (!paseo) return Promise.resolve({ agents: [] });
-  const cached = summaryCache.get(paseo);
-  const directory = agentDir();
-  if (cached?.directory === directory && Date.now() - cached.at < SUMMARY_TTL_MS) return cached.result;
-  const entry = { directory, at: Date.now(), result: readSummary(paseo) };
-  summaryCache.set(paseo, entry);
-  entry.result.catch(() => {
-    if (summaryCache.get(paseo) === entry) summaryCache.delete(paseo);
-  });
-  return entry.result;
-}
-
-async function readSummary(paseo: PaseoApi): Promise<{ agents: AgentStatusSummary[] }> {
-  const [agents, runs] = await Promise.all([activeAgents(paseo), allRuns()]);
-  const starts = lazyStarts();
-  const now = Date.now();
-  const out: AgentStatusSummary[] = [];
-  const goalCache = new Map<string, Goal[]>();
-  for (const agent of agents) {
-    if (!agent.workspaceId) continue;
-    const tasks = agent.sessionId ? await readTasks(agent.sessionId, starts) : [];
-    const timers = agent.sessionId ? await readTimers(agent.sessionId) : [];
-    let goals: Goal[] = [];
-    if (agent.isPi) {
-      goals = goalCache.get(agent.cwd) ?? (await readGoals(agent.cwd));
-      goalCache.set(agent.cwd, goals);
-    }
-    const mine = runsFor(agent, runs).filter((run) => isActive(run.status) && !run.stale);
-    const goal = goals[0] ?? null;
-    out.push({
-      agentId: agent.id,
-      workspaceId: agent.workspaceId,
-      isPi: agent.isPi,
-      tasks: {
-        running: tasks.filter((t) => t.status === "running").length,
-        failed: tasks.filter((t) => isBad(t.status) && now - (t.endedAt ?? t.startedAt ?? 0) < RECENT_FAILURE_MS).length,
-        total: tasks.length,
-      },
-      timers: timers.length,
-      goal: goal ? { status: goal.status, done: goal.tasksDone, total: goal.taskCount } : null,
-      runs: { active: mine.length, approvals: mine.filter((run) => run.approval).length },
-    });
-  }
-  return { agents: out };
-}
-
-export async function agentStatus({ agentId }: RpcInput<typeof agentStatusRpc>, paseo: PaseoApi | null): Promise<RpcOutput<typeof agentStatusRpc>> {
-  if (!paseo) throw new Error("The plugin has no daemon session yet.");
-  const agent = await findAgent(paseo, agentId);
+export async function readAgentStatus(agent: AgentInfo): Promise<RpcOutput<typeof agentStatusRpc>> {
   const mine = runsFor(agent, await allRuns());
   const active = mine.filter((run) => isActive(run.status) && !run.stale);
   const recent = mine.filter((run) => !active.includes(run)).slice(0, 5);

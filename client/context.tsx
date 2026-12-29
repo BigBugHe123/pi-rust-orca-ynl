@@ -2,7 +2,7 @@
 // globally and per workspace; the context files (AGENTS.md, CLAUDE.md) pi loads for the workspace;
 // and the `@path` includes of the context-include extension.
 import { usePiTranslation } from "./messages";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon } from "../orca/ui";
 import { View } from "react-native";
 import { contextRpc, type ContextFile, type ResourceFile } from "../shared/resources";
 import { ConfigFiles } from "./extension-detail";

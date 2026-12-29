@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { before, test } from "node:test";
-import { pluginSettings, type CommandStep } from "../shared/contracts";
+import { type CommandStep } from "../shared/contracts";
 import { canonicalMode, contextMatch, decide, globMatch, modesFor, type Rule } from "../shared/deferred";
 import {
   answerExtensionCommand,

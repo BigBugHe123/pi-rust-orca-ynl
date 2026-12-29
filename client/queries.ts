@@ -1,16 +1,15 @@
 // TanStack Query wrappers around the plugin's RPCs. Query keys start with the RPC name, so a
 // mutation invalidates every query of the RPCs it changes.
-import type { PluginRpcContract } from "@getpaseo/plugin";
-import { useRpc } from "@getpaseo/plugin/client";
-import { useToast } from "@getpaseo/plugin/client/ui";
+import type { PluginRpcContract } from "../shared/rpc";
+import { useRpc } from "../orca/client";
+import { useToast } from "../orca/ui";
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { input as ZodInput, output as ZodOutput, ZodType } from "zod";
 import { errorMessage } from "./ui";
-import type { PluginRpcWire } from "../shared/contracts";
 
 export function useRpcQuery<I extends ZodType, O extends ZodType>(
   contract: PluginRpcContract<I, O>,
-  input: PluginRpcWire<ZodInput<I>>,
+  input: ZodInput<I>,
   options: Omit<UseQueryOptions<ZodOutput<O>, Error>, "queryKey" | "queryFn"> = {},
 ) {
   const call = useRpc(contract);
@@ -30,19 +29,19 @@ export function useRpcMutation<I extends ZodType, O extends ZodType>(
     success?: string | ((result: ZodOutput<O>) => string | null);
     /** Show failures as an error toast. Default true. */
     toastErrors?: boolean;
-    onSuccess?: (result: ZodOutput<O>, input: PluginRpcWire<ZodInput<I>>) => void;
+    onSuccess?: (result: ZodOutput<O>, input: ZodInput<I>) => void;
   } = {},
 ) {
   const call = useRpc(contract);
   const client = useQueryClient();
   const toast = useToast();
-  return useMutation<ZodOutput<O>, Error, PluginRpcWire<ZodInput<I>>>({
+  return useMutation<ZodOutput<O>, Error, ZodInput<I>>({
     mutationKey: [contract.name],
     mutationFn: (input) => call(input),
     onSuccess: (result, input) => {
       for (const name of options.invalidates ?? []) void client.invalidateQueries({ queryKey: [name] });
       const message = typeof options.success === "function" ? options.success(result) : options.success;
-      if (message) toast.show(message, { variant: "success" });
+      if (message) toast.show(message);
       options.onSuccess?.(result, input);
     },
     onError: (error) => {

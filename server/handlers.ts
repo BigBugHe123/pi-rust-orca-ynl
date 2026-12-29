@@ -2,14 +2,9 @@ import { providerLoginAnswerRpc, providerLoginCancelRpc, providerLoginListRpc, p
 import { answerProviderLogin, cancelProviderLogin, listProviderLogins, logoutProvider, providerLoginStatus, startProviderLogin } from "./provider-login";
 import { subagentCreateRpc, subagentListRpc } from "../shared/subagents";
 import { createSubagent, listSubagents } from "./subagents";
-import type { PaseoApi } from "./paseo";
-import type { PluginRpcContract, RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { PiHost } from "./pi";
+import type { PluginRpcContract, RpcInput, RpcOutput } from "../shared/rpc";
 import type { input as ZodInput, output as ZodOutput, ZodType } from "zod";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { chatToolDefaultsRpc, chatToolPolicyRpc } from "../shared/chat-policy";
-import { addFollowUpRpc, listFollowUpsRpc, removeFollowUpRpc } from "../shared/chat-follow-ups";
-import type { ChatToolPolicyRuntime } from "./chat-policy";
-import type { PluginRpcWire } from "../shared/contracts";
 import {
   authCheckRpc,
   catalogRpc,
@@ -83,12 +78,13 @@ import {
 } from "./manage";
 import { addCustomModel, catalogModelDetails, editCatalogModel, configuredModels, customModelDetails, discoverConfiguredModel, editCustomModel, importModels, removeModelProvider, setModelProviderKey } from "./custom-models";
 import { discoverModels } from "./model-discovery";
-import { refreshPiModels, readDefaultTools, writeDefaultTools } from "./default-tools";
+import { invalidateModelCache } from "./manage";
+import { readDefaultTools, writeDefaultTools } from "./default-tools";
 import { currentPi, setPiExecutable, agentDir, piCommandPath, piEnv } from "./pi";
 import { piVersion } from "./pi-cli";
 import { readSettingsFile, settingsPath } from "./pi-config";
 import { activeCounts, controlRun, getRun, listRuns, runFiles, runOutput, startRunRpc, steerRun, workflowsExtension } from "./runs";
-import { agentStatus, statusSummary, stopTask, taskLog } from "./status";
+import { stopTask, taskLog } from "./status";
 import { answerExtensionCommand, deferredConfig, deferredOptions, deferredSet, extensionCommands, readExtensionConfig, runExtensionCommand, startExtensionCommand, stopExtensionCommand, writeExtensionConfig } from "./extensions";
 import { deferredConfigRpc, deferredOptionsRpc, deferredSetRpc } from "../shared/deferred";
 import { dirInfo } from "./where";
@@ -107,7 +103,7 @@ import {
   skillsRpc,
 } from "../shared/resources";
 import { context, createPrompt, createSkill, deleteFile, deleteSkill, prompts, readResource, skills, toggleResource, writeFile } from "./resources";
-import { agentStatusRpc, statusSummaryRpc, taskLogRpc, taskStopRpc } from "../shared/status";
+import { taskLogRpc, taskStopRpc } from "../shared/status";
 import { catalog, deleteWorkflow, draftWorkflow, getWorkflow, listWorkflows, saveWorkflowRpc } from "./workflows";
 import {
   mcpAddRpc,
@@ -125,7 +121,7 @@ import { addMcp, cancelLogin, listMcp, loginStatus, logoutMcp, redirectLogin, re
 async function overview(_input: RpcInput<typeof overviewRpc>): Promise<RpcOutput<typeof overviewRpc>> {
   const path = piCommandPath();
   let version: string | null = null;
-  let error: string | null = path ? null : "Pi was not found. Configure the Pi provider in Paseo.";
+  let error: string | null = path ? null : "Pi was not found. Set the Pi executable path in settings or put pi on PATH.";
   if (path) {
     try {
       version = await piVersion();
@@ -162,19 +158,18 @@ async function overview(_input: RpcInput<typeof overviewRpc>): Promise<RpcOutput
 /**
  * Registers the typed RPC contracts under the host's Pi configuration.
  */
-export function registerHandlers(server: PluginServerContext, withPi: <T>(paseo: PaseoApi, work: () => T | Promise<T>) => Promise<T>, chatPolicy: ChatToolPolicyRuntime): void {
-  const handle = <I extends ZodType, O extends ZodType>(
+export function registerHandlers({ handle }: {
+  handle<I extends ZodType, O extends ZodType>(
     contract: PluginRpcContract<I, O>,
-    handler: (input: ZodOutput<I>, paseo: PaseoApi) => PluginRpcWire<ZodInput<O>> | Promise<PluginRpcWire<ZodInput<O>>>,
-  ) => {
-    server.handle(contract, (input, { paseo }) => withPi(paseo, () => handler(input, paseo)));
-  };
-
+    handler: (input: ZodOutput<I>, host: PiHost) => ZodInput<O> | Promise<ZodInput<O>>,
+  ): void;
+}): void {
   handle(overviewRpc, overview);
   handle(piExecutableReadRpc, () => ({ command: currentPi().command[0] }));
-  handle(piExecutableWriteRpc, async ({ command }, paseo) => {
-    const result = await setPiExecutable(command, paseo);
-    return { command: result.command, refreshError: result.changed ? await refreshPiModels(paseo) : undefined };
+  handle(piExecutableWriteRpc, async ({ command }, host) => {
+    const result = await setPiExecutable(command, host);
+    if (result.changed) invalidateModelCache();
+    return { command: result.command };
   });
   handle(doctorRpc, doctor);
   handle(authCheckRpc, authCheck);
@@ -201,18 +196,11 @@ export function registerHandlers(server: PluginServerContext, withPi: <T>(paseo:
   handle(settingsWriteRpc, writeSettings);
   handle(defaultToolsReadRpc, readDefaultTools);
   handle(defaultToolsWriteRpc, writeDefaultTools);
-  handle(chatToolDefaultsRpc, ({ agentId }) => chatPolicy.defaults(agentId));
-  handle(chatToolPolicyRpc, (input, paseo) => chatPolicy.update(input, paseo));
-  handle(listFollowUpsRpc, ({ agentId }) => chatPolicy.followUps(agentId));
-  handle(addFollowUpRpc, ({ agentId, text, delivery }, paseo) => chatPolicy.addFollowUp(agentId, text, delivery, paseo));
-  handle(removeFollowUpRpc, ({ agentId, id, delivery }) => chatPolicy.removeFollowUp(agentId, id, delivery));
   handle(sessionsListRpc, listSessions);
   handle(sessionsRemoveRpc, removeSessions);
   handle(sessionsPruneRpc, pruneSessions);
   handle(statsRpc, stats);
   handle(dirInfoRpc, dirInfo);
-  handle(statusSummaryRpc, (_input, paseo) => statusSummary(paseo));
-  handle(agentStatusRpc, (input, paseo) => agentStatus(input, paseo));
   handle(taskLogRpc, taskLog);
   handle(taskStopRpc, stopTask);
   handle(usageRpc, usage);

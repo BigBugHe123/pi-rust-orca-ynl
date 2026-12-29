@@ -1,5 +1,4 @@
-// @getpaseo/plugin/client/ui for the snapshot app: host components drawn with react-native-web and
-// lucide-react. An unknown Lucide name logs an error, as Paseo would reject it.
+// React Native Web controls for Orca panels.
 import * as Lucide from "lucide-react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createElement, useEffect, useRef, type ReactNode } from "react";
@@ -31,10 +30,6 @@ export function Icon({ name, icon, size = 16, color = "#888" }: any) {
   return null;
 }
 
-/**
- * Like Paseo on iOS and Android, the content renders in a React root of its own: it gets the
- * host's contexts (here the query client) and none of the plugin's.
- */
 export function Modal({ title, open, onOpenChange, children }: { title: string; open: boolean; onOpenChange: (o: boolean) => void; children: ReactNode }) {
   const mount = useRef<{ root: Root; element: HTMLElement } | null>(null);
   useEffect(() => {
@@ -83,28 +78,12 @@ Modal.Content = function Content({ children, contentContainerStyle }: any) {
   return <RNScrollView contentContainerStyle={[{ padding: 24, gap: 16 }, contentContainerStyle]}>{children}</RNScrollView>;
 };
 
-export function useToast() {
-  return { show: (m: string) => console.log("toast", m), error: (m: string) => console.log("toast error", m) };
-}
 export function StreamedText({ text, style }: any) {
   return <Text style={style}>{text}</Text>;
 }
 export function Markdown({ children }: { children: string }) {
   const t = (window as any).__theme.colors;
   return <Text style={{ color: t.foreground, fontSize: 14, lineHeight: 21, whiteSpace: "pre-wrap" } as any}>{children}</Text>;
-}
-export async function copyText(text: string) {
-  console.log("copy", text);
-}
-function Row({ label, hint, children }: any) {
-  const t = (window as any).__theme.colors;
-  return (
-    <View style={{ padding: 12, gap: 4, borderBottomWidth: 1, borderColor: t.border }}>
-      <Text style={{ color: t.foreground }}>{label}</Text>
-      {hint ? <Text style={{ color: t.foregroundMuted, fontSize: 12 }}>{hint}</Text> : null}
-      {children}
-    </View>
-  );
 }
 export const SettingsSection = ({ title, children }: any) => {
   const t = (window as any).__theme.colors;
@@ -120,22 +99,3 @@ export const SettingsCard = ({ children }: any) => {
   const t = (window as any).__theme.colors;
   return <View style={{ backgroundColor: t.surface1, borderRadius: 10, borderWidth: 1, borderColor: t.border }}>{children}</View>;
 };
-export const SettingsRow = Row;
-export const SettingsSwitch = (p: any) => <Row {...p}><Text style={{ color: "#7ccba0" }}>{p.value ? "● on" : "○ off"}</Text></Row>;
-export const SettingsSelect = (p: any) => <Row {...p}><Text style={{ color: "#7ccba0" }}>{p.options.find((o: any) => o.value === p.value)?.label}</Text></Row>;
-export const SettingsInput = (p: any) => <Row {...p}><RNTextInput defaultValue={p.initialValue} placeholder={p.placeholder} style={{ color: "#fff", borderWidth: 1, borderColor: "#444", padding: 6 }} /></Row>;
-export const SettingsAction = (p: any) => <Row {...p}><Text style={{ color: "#7ccba0" }}>{p.actionLabel}</Text></Row>;
-export const ExternalLink = ({ children }: any) => <Text>{children}</Text>;
-export function SidebarRow({ icon, label, active, onPress, trailing }: any) {
-  const t = (window as any).__theme.colors;
-  return (
-    <Pressable onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, height: 32, borderRadius: 6, backgroundColor: active ? t.surface2 : "transparent", width: 240 }}>
-      <Icon name={typeof icon === "string" ? icon : undefined} icon={typeof icon === "string" ? undefined : icon} size={16} color={t.foregroundMuted} />
-      <Text style={{ color: t.foreground, fontSize: 14, flex: 1 }}>{label}</Text>
-      {trailing}
-    </Pressable>
-  );
-}
-export const SidebarSeparator = () => <View style={{ height: 1, backgroundColor: "#333" }} />;
-export const Loading = () => <Text>Loading…</Text>;
-export const DocumentFrame = () => null;

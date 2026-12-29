@@ -3,7 +3,7 @@
 import { promises as fs, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import {
   CONTEXT_FILE_NAMES,
   parseFrontmatter,

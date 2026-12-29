@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { RpcOutput } from "@getpaseo/plugin";
+import type { RpcOutput } from "../shared/rpc";
 import { extensionConfigReadRpc, extensionConfigWriteRpc, type ScopeName } from "../shared/contracts";
 import { subagentListRpc } from "../shared/subagents";
 import { SubagentCreateForm } from "./subagent-create";

@@ -1,0 +1,18 @@
+{
+  "manifestVersion": 2,
+  "id": "pi-rust",
+  "name": "Pi Rust",
+  "version": "0.8.0",
+  "description": "Manage local Pi Rust models, extensions, sessions and workflows.",
+  "engines": { "orca": ">=1.4.259" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.mjs",
+  "contributes": {
+    "panels": [
+      { "id": "pi-rust", "title": "Pi Rust", "icon": "blocks", "entry": "panel.html" },
+      { "id": "chat-activity-pi", "title": "Pi 会话", "icon": "activity", "entry": "chats.html" }
+    ]
+  },
+  "capabilities": [{ "kind": "workspace:read" }, { "kind": "storage:own" }]
+}

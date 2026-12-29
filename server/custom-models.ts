@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcInput, RpcOutput } from "../shared/rpc";
 import { z } from "zod";
 import {
   catalogModelDetailsRpc,
@@ -18,11 +18,10 @@ import {
   type setModelProviderKeyRpc,
 } from "../shared/contracts";
 import { THINKING_LEVELS } from "../shared/workflow";
-import { refreshPiModels } from "./default-tools";
+import { invalidateModelCache } from "./manage";
 import { readText, withPiConfigLock } from "./fsutil";
 import { listModels } from "./manage";
 import { parseConfigObject, readSettingsFile, writeJsonFile } from "./pi-config";
-import type { PaseoApi } from "./paseo";
 import { agentDir, piEnv } from "./pi";
 import { discoverModels } from "./model-discovery";
 import { providerLoginCommand, providerLoginExtension } from "./provider-login-extension";
@@ -63,7 +62,6 @@ async function readModelConfig(file: string) {
 
 async function updateModelConfig(
   file: string,
-  paseo: PaseoApi,
   update: (providers: Providers) => void | false,
   keyProvider?: string,
 ) {
@@ -79,7 +77,8 @@ async function updateModelConfig(
       return update(providers) === false ? undefined : { ...config, providers };
     }, { mode: 0o600 });
   }
-  return { path: file, refreshError: written ? await refreshPiModels(paseo) : undefined };
+  if (written) invalidateModelCache();
+  return { path: file };
 }
 
 function updateProviderConnection(existing: Providers[string] | undefined, input: ProviderConnection): Providers[string] {
@@ -121,9 +120,8 @@ function mergeCost(
 
 export async function addCustomModel(
   input: RpcInput<typeof addCustomModelRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof addCustomModelRpc>> {
-  return updateModelConfig(modelConfigFile(), paseo, (providers) => {
+  return updateModelConfig(modelConfigFile(), (providers) => {
     const existing = Object.hasOwn(providers, input.provider)
       ? providers[input.provider]
       : undefined;
@@ -155,7 +153,6 @@ export async function addCustomModel(
 
 export async function importModels(
   input: RpcInput<typeof importModelsRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof importModelsRpc>> {
   const file = modelConfigFile();
   const catalog = await listModels();
@@ -163,7 +160,7 @@ export async function importModels(
     catalog.filter((model) => model.provider === input.provider).map(({ id }) => id),
   );
   let added = 0;
-  const result = await updateModelConfig(file, paseo, (providers) => {
+  const result = await updateModelConfig(file, (providers) => {
     const existing = Object.hasOwn(providers, input.provider)
       ? providers[input.provider]
       : undefined;
@@ -313,11 +310,10 @@ export async function catalogModelDetails(
 
 export async function editCatalogModel(
   { provider, id, changes }: RpcInput<typeof editCatalogModelRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof editCatalogModelRpc>> {
   if (changes && Object.values(changes).every((value) => value === undefined)) return {};
   const model = changes ? await readCatalogModel({ provider, id }) : undefined;
-  const { refreshError } = await updateModelConfig(modelConfigFile(), paseo, (providers) => {
+  await updateModelConfig(modelConfigFile(), (providers) => {
     const entry = Object.hasOwn(providers, provider) ? providers[provider] : undefined;
     const { overrides, override } = readOverride(entry, id);
     if (changes && model) {
@@ -350,7 +346,7 @@ export async function editCatalogModel(
     else delete entry.modelOverrides;
     if (!Object.keys(entry).length) delete providers[provider];
   });
-  return { refreshError };
+  return {};
 }
 
 export async function customModelDetails(
@@ -447,12 +443,10 @@ function editModel(
 
 export async function editCustomModel(
   { provider, id, changes }: RpcInput<typeof editCustomModelRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof editCustomModelRpc>> {
   const file = modelConfigFile();
-  const { refreshError } = await updateModelConfig(
+  await updateModelConfig(
     file,
-    paseo,
     (providers) => {
       const entry = Object.hasOwn(providers, provider) ? providers[provider] : undefined;
       const models = entry?.models;
@@ -462,7 +456,7 @@ export async function editCustomModel(
       entry.models = models.map((model) => model.id === id ? editModel(entry, model, changes) : model);
     },
   );
-  return { refreshError };
+  return {};
 }
 
 async function updateSavedConnection(
@@ -507,7 +501,6 @@ function assertApiKeyConnection(stored: Record<string, unknown> | undefined): vo
 
 export async function removeModelProvider(
   { provider }: RpcInput<typeof removeModelProviderRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof removeModelProviderRpc>> {
   const directory = agentDir();
   await updateSavedConnection(directory, provider, (providers, stored) => {
@@ -516,12 +509,12 @@ export async function removeModelProvider(
     delete providers[provider];
     return configured;
   });
-  return { refreshError: await refreshPiModels(paseo) };
+  invalidateModelCache();
+  return {};
 }
 
 export async function setModelProviderKey(
   { provider, apiKey }: RpcInput<typeof setModelProviderKeyRpc>,
-  paseo: PaseoApi,
 ): Promise<RpcOutput<typeof setModelProviderKeyRpc>> {
   const directory = agentDir();
   await updateSavedConnection(directory, provider, (providers, stored) => {
@@ -531,5 +524,6 @@ export async function setModelProviderKey(
     providers[provider] = { ...entry, apiKey };
     return true;
   });
-  return { refreshError: await refreshPiModels(paseo) };
+  invalidateModelCache();
+  return {};
 }

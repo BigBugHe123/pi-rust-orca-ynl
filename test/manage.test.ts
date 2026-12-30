@@ -163,6 +163,7 @@ test("editing Pi defaults resolves modifiers and preserves other tools and setti
   writeFileSync(file, "{}");
   const builtIn = await withPiProvider(host, () => readDefaultTools({}));
   assert.equal(builtIn.configured, false);
+  assert.ok(builtIn.available.includes("codemode"));
   assert.equal(builtIn.thinking, null);
   assert.deepEqual(builtIn.selected, ["read", "bash", "edit", "write"]);
   writeFileSync(file, JSON.stringify({
@@ -174,21 +175,21 @@ test("editing Pi defaults resolves modifiers and preserves other tools and setti
   assert.deepEqual(defaults.selected, ["read", "edit", "write", "grep"]);
 
   await Promise.all([
-    withPiProvider(host, () => writeDefaultTools({ path: file, selected: ["bash", "find"] })),
+    withPiProvider(host, () => writeDefaultTools({ path: file, selected: ["bash", "find", "codemode"] })),
     withPiProvider(host, () => writeDefaultTools({ path: file, thinking: "high" })),
   ]);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
     defaultModel: "existing-model",
     defaultThinkingLevel: "high",
-    defaultTools: ["bash", "find", "custom_tool"],
+    defaultTools: ["bash", "find", "codemode", "custom_tool"],
   });
-  assert.deepEqual((await withPiProvider(host, () => readDefaultTools({}))).selected, ["bash", "find"]);
+  assert.deepEqual((await withPiProvider(host, () => readDefaultTools({}))).selected, ["bash", "find", "codemode"]);
 
   await withPiProvider(host, () => writeDefaultTools({ path: file, model: { provider: "fixture", id: "chosen" } }));
   const preferences = await withPiProvider(host, () => readDefaultTools({}));
   assert.equal(preferences.thinking, "high");
   assert.deepEqual(preferences.model, { provider: "fixture", id: "chosen" });
-  assert.deepEqual(preferences.selected, ["bash", "find"]);
+  assert.deepEqual(preferences.selected, ["bash", "find", "codemode"]);
 
   await withPiProvider(host, () => writeDefaultTools({ path: file, thinking: "off" }));
   assert.equal((await withPiProvider(host, () => readDefaultTools({}))).thinking, "off");

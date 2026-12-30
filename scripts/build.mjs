@@ -13,7 +13,8 @@ for (const file of ["orca-plugin.json", "LICENSE"]) {
 }
 const html = await readFile(path.join(root, "orca/panel.html"), "utf8");
 await writeFile(path.join(out, "panel.html"), html);
-await writeFile(path.join(out, "chats.html"), html.replace("<body>", '<body data-chats="true">'));
+const chatStyles = await readFile(path.join(root, "orca/chats.css"), "utf8");
+await writeFile(path.join(out, "chats.html"), html.replace("</style>", chatStyles + "</style>").replace("<body>", '<body data-chats="true">'));
 
 await build({
   ...common, entryPoints: ["orca/worker.js"], platform: "node", format: "esm",
@@ -26,3 +27,4 @@ await build({
   resolveExtensions: [".web.tsx", ".web.ts", ".tsx", ".jsx", ".ts", ".web.js", ".js", ".mjs", ".json"],
   alias: { "react-native": "react-native-web" },
 });
+await copyFile(path.join(root, "orca/pi-session.js"), path.join(out, "pi-session.js"));

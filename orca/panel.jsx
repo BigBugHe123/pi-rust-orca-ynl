@@ -9,7 +9,6 @@ import { notify } from "./ui.jsx";
 const root = createRoot(document.getElementById("root"));
 const queries = window.__queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 let params = {};
-let chatSessionId;
 let chats = document.body.dataset.chats === "true";
 
 function render() {
@@ -21,7 +20,7 @@ function render() {
   const compact = window.__compact = innerWidth < 700;
   root.render(<QueryClientProvider client={queries}>
     {chats
-      ? <ChatPanel theme={theme} compact={compact} chatSessionId={chatSessionId} />
+      ? <ChatPanel theme={theme} compact={compact} />
       : <ManagerScreen SettingsButton={SettingsButton} Activity={HistoryButton} theme={theme} layout={{ compact, platform: "web" }} params={params} />}
   </QueryClientProvider>);
 }
@@ -36,9 +35,4 @@ async function start() {
   window.orca.on("theme", render);
   window.addEventListener("resize", render);
 }
-if (chats) window.orca.plugin.on?.("chat.context", context => {
-  if (!context?.sessionId) return;
-  chatSessionId = context.sessionId;
-  render();
-});
 void start();

@@ -9,7 +9,7 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsSelect,
-  SettingsSwitch,
+  SettingsToolGrid,
 } from "../orca/ui";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -33,8 +33,10 @@ function PathSetting({
   const [draft, setDraft] = useState(value);
   return (
     <SettingsRow label={label} hint={hint} error={error}>
-      <Row gap={8} wrap>
-        <Field value={draft} onChangeText={setDraft} placeholder={placeholder} accessibilityLabel={label} />
+      <Row gap={8}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Field value={draft} onChangeText={setDraft} placeholder={placeholder} accessibilityLabel={label} />
+        </View>
         <Button label={t("save")} accessibilityLabel={`${t("save")} · ${label}`} variant="outline"
           busy={pending} disabled={pending || draft === value} onPress={() => onSave(draft)} />
       </Row>
@@ -216,23 +218,19 @@ function DefaultToolsFields({
         disabled={save.isPending}
         testID="pi-session-default-thinking"
       />
-      <SettingsRow label={t("piDefaultTools")} />
-      {defaults.available.map((tool) => (
-        <SettingsSwitch
-          key={tool}
-          testID={`pi-default-tool-${tool}`}
-          label={tool}
-          value={selected.has(tool)}
-          disabled={save.isPending}
-          onValueChange={(enabled) => setSelected((current) => {
-            const next = new Set(current);
-            if (enabled) next.add(tool);
-            else next.delete(tool);
-            return next;
-          })}
-        />
-      ))}
-      <View testID="pi-default-tools-save" style={{ padding: 16 }}>
+      <SettingsToolGrid
+        label={t("piDefaultTools")}
+        tools={defaults.available}
+        selected={selected}
+        disabled={save.isPending}
+        onToggle={(tool, enabled) => setSelected((current) => {
+          const next = new Set(current);
+          if (enabled) next.add(tool);
+          else next.delete(tool);
+          return next;
+        })}
+      />
+      <View testID="pi-default-tools-save" style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
         <Row justify="flex-end">
           {save.error ? <Txt tone="danger" style={{ flex: 1 }}>{save.error.message}</Txt> : null}
           <Button

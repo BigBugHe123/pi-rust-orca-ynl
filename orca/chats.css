@@ -1,0 +1,62 @@
+.pi-chat {
+  box-sizing: border-box; height: 100%; min-height: 0; overflow: auto; scrollbar-width: thin;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--foreground); background: var(--surface0); padding: 0 16px 20px;
+  container-type: inline-size;
+}
+.pi-chat * { box-sizing: border-box; }
+.pi-chat button, .pi-chat textarea, .pi-chat select { font: inherit; color: inherit; }
+.pi-chat button {
+  cursor: pointer; padding: 5px 9px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; background: transparent; border: 0; border-radius: 7px; font-weight: 500; white-space: nowrap;
+}
+.pi-chat button:hover:enabled { background: var(--surface2); }
+.pi-chat button:disabled { opacity: .45; cursor: default; }
+.pi-chat :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pi-chat .line { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.pi-chat header { padding: 15px 0 13px; border-bottom: 1px solid var(--border); }
+.pi-chat .title { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 650; }
+.pi-chat .muted, .pi-chat small { color: var(--foregroundMuted); font-size: 12px; }
+.pi-chat .muted { overflow-wrap: anywhere; }
+.pi-chat .name { font-size: 16px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.pi-chat .identity { margin-top: 12px; display: grid; gap: 3px; }
+.pi-chat .path { display: flex; gap: 6px; min-width: 0; align-items: center; }
+.pi-chat .path span, .pi-chat .preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pi-chat .path svg { flex: none; }
+.pi-chat .identifier { font: 11px ui-monospace, monospace; }
+.pi-chat .link { color: var(--accentText); font-size: 12px; padding: 5px; }
+.pi-chat .badge { font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; color: var(--foregroundMuted); white-space: nowrap; }
+.pi-chat .badge::before { content: ""; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
+.pi-chat .busy { color: var(--statusSuccess); }
+.pi-chat section { margin-top: 16px; }
+.pi-chat .metrics {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin: 7px 0 0;
+  padding: 13px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface1);
+}
+.pi-chat .metric { display: grid; gap: 6px; justify-items: center; padding: 0 3px; }
+.pi-chat .metric + .metric { border-left: 1px solid var(--border); }
+.pi-chat .metric strong { font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1.2; display: flex; align-items: center; gap: 6px; }
+.pi-chat .metric small { text-align: center; line-height: 1.25; }
+.pi-chat .preview { width: 100%; margin-top: 5px; text-align: left; justify-content: flex-start; }
+.pi-chat .preview span { flex: 1; }
+.pi-chat .editor { border-radius: 12px; border: 1px solid var(--border); padding: 10px; background: var(--surface1); }
+.pi-chat .editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+.pi-chat textarea { resize: vertical; width: 100%; min-height: 62px; padding: 1px 2px; border: 0; outline: none; background: transparent; display: block; }
+.pi-chat textarea::placeholder { color: var(--foregroundMuted); }
+.pi-chat .actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-top: 7px; }
+.pi-chat .actions button { font-size: 12px; padding: 6px 8px; }
+.pi-chat .actions .send { background: var(--accent); color: white; margin-left: auto; padding-inline: 13px; }
+.pi-chat .send:hover:enabled { background: var(--accent); filter: brightness(1.12); }
+.pi-chat .tools { padding-top: 16px; margin-top: 20px; border-top: 1px solid var(--border); }
+.pi-chat .tool-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-top: 12px; }
+.pi-chat .tool { display: flex; align-items: center; min-height: 38px; gap: 6px; padding: 7px 10px; cursor: pointer; border: 1px solid var(--border); border-radius: 9px; }
+.pi-chat .tool:hover { background: var(--surface1); }
+.pi-chat .tool:has(:checked) { background: color-mix(in srgb, var(--accent) 6%, var(--surface0)); border-color: color-mix(in srgb,var(--accent) 30%,var(--border)); }
+.pi-chat .tool:has(:disabled) { cursor: default; }
+.pi-chat .tool code { font: 12px ui-monospace, "SFMono-Regular", monospace; flex: 1; }
+.pi-chat .tool input { margin: 0; width: 14px; height: 14px; accent-color: var(--accent); }
+.pi-chat .note { margin-top: 8px; color: var(--foregroundMuted); font-size: 12px; }
+.pi-chat .error { color: var(--statusDanger); margin: 8px 0; overflow-wrap: anywhere; }
+@container (min-width: 520px) { .pi-chat .tool-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+@container (max-width: 300px) { .pi-chat .tool svg, .pi-chat .actions svg { display: none; } }
+@container (max-width: 230px) { .pi-chat .tool-grid { grid-template-columns: 1fr; } .pi-chat .metric svg { display: none; } }

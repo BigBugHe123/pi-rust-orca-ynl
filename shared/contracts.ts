@@ -296,7 +296,7 @@ export const settingsWriteRpc = defineRpc({
   output: z.object({ path: z.string() }),
 });
 
-export const PI_BASIC_TOOL_NAMES = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"] as const;
+export const PI_BASIC_TOOL_NAMES = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls", "codemode"] as const;
 export type PiBasicTool = (typeof PI_BASIC_TOOL_NAMES)[number];
 const PiBasicToolSchema = z.enum(PI_BASIC_TOOL_NAMES);
 export const PiThinkingLevelSchema = z.enum(THINKING_LEVELS);

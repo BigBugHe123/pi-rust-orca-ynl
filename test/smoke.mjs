@@ -68,12 +68,27 @@ try {
   page.on("pageerror", error => { errors.push(error.message); console.error(error.message.slice(0,200)); });
   await page.exposeFunction("request", request);
   await page.addInitScript(() => {
-    window.orca = { plugin: { request: window.request, on(event, fn) { if (event === "chat.context") window.openActivity = fn; } }, locale: "zh-CN", on() {} };
+    window.orca = { plugin: { request: window.request }, locale: "zh-CN", on() {} };
   });
   await page.goto(new URL("../dist/pi-rust/panel.html", import.meta.url).href);
   await page.getByText("Demo", { exact: true }).first().waitFor();
   await page.getByText("新会话默认设置", { exact: true }).first().click();
   await page.getByText("Pi 可执行文件", { exact: true }).first().waitFor();
+  const tools = page.getByRole("group", { name: "默认工具" });
+  const codemode = tools.getByRole("checkbox", { name: "codemode" });
+  await codemode.waitFor();
+  for (const [width, columns] of [[320, 2], [636, 4], [950, 4]]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await tools.evaluate(group => ({
+      columns: getComputedStyle(group).gridTemplateColumns.split(" ").length,
+      overflow: group.scrollWidth > group.clientWidth,
+    }));
+    assert.deepEqual(layout, { columns, overflow: false });
+  }
+  await page.setViewportSize({ width: 390, height: 800 });
+  await tools.getByText("codemode", { exact: true }).click();
+  assert.equal(await codemode.isChecked(), true);
+  await codemode.uncheck();
   const click = name => page.getByRole("button", { name, exact: true }).first().click();
   await click("设置");
   await page.getByText("插件设置", { exact: true }).waitFor();
